@@ -35,6 +35,7 @@ test("light outside the forward hemisphere of a lamp is zero", () => {
 test("invalid inputs are reported and rejected by calculations", () => {
   assert.match(validateDesign({ ...baseDesign, beamAngle: 0 })[0], /beam angle/);
   assert.match(validateDesign({ ...baseDesign, flux: -1 })[0], /flux/);
+  assert.match(validateDesign({ ...baseDesign, targetLux: 0 })[0], /Target illuminance/);
   assert.throws(() => illuminanceAtPoint({ ...baseDesign, transmission: 101 }, 0, 0), /Transmission/);
   assert.throws(() => distributionExponent(180), /beam angle/);
 });

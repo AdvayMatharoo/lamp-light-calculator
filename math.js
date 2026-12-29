@@ -11,6 +11,9 @@ export function validateDesign(design) {
   if (!Number.isFinite(design.transmission) || design.transmission < 0 || design.transmission > 100) {
     errors.push("Transmission must be between 0 and 100 percent.");
   }
+  if (design.targetLux !== undefined && (!Number.isFinite(design.targetLux) || design.targetLux <= 0)) {
+    errors.push("Target illuminance must be greater than 0 lux.");
+  }
   if (!Number.isFinite(design.power) || design.power <= 0) errors.push("Electrical power must be greater than 0 W.");
   if (!design.surface || !Number.isFinite(design.surface.width) || design.surface.width <= 0
     || !Number.isFinite(design.surface.depth) || design.surface.depth <= 0) {

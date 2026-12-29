@@ -78,6 +78,7 @@ function readDesign() {
     beamAngle: Number($("#beam-angle").value),
     transmission: Number($("#transmission").value),
     power: Number($("#power").value),
+    targetLux: Number($("#target-lux").value),
     surface: { width: Number($("#surface-width").value), depth: Number($("#surface-depth").value) },
     lamps: [...lampList.children].map((card) => Object.fromEntries(
       [...card.querySelectorAll("input")].map((input) => [input.dataset.lamp, Number(input.value)]),
@@ -429,6 +430,7 @@ function loadDesign(design) {
   $("#beam-angle").value = design.beamAngle;
   $("#transmission").value = design.transmission;
   $("#power").value = design.power;
+  $("#target-lux").value = Number.isFinite(design.targetLux) ? design.targetLux : 300;
   $("#surface-width").value = design.surface.width;
   $("#surface-depth").value = design.surface.depth;
   lampList.replaceChildren();
