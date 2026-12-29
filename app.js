@@ -187,7 +187,7 @@ function update() {
   $("#suggest-height").disabled = !validTarget || errors.length > 0;
   $("#export-json").disabled = errors.length > 0;
   $("#create-share-link").disabled = errors.length > 0;
-  $("#print-report").disabled = errors.length > 0;
+  $("#print-report-button").disabled = errors.length > 0;
   if (errors.length) {
     currentDesign = null;
     currentGrid = null;
@@ -309,7 +309,7 @@ function updatePointReadout(event) {
 
 function renderPrintReport() {
   if (!currentDesign || !currentSummary) return;
-  const report = $("#print-report");
+  const report = $("#print-report-content");
   report.replaceChildren();
   const add = (tag, text, parent = report) => {
     const element = document.createElement(tag);
@@ -328,12 +328,15 @@ function renderPrintReport() {
   add("p", `Centre ${format(currentSummary.center)} lx · average ${format(currentSummary.average)} lx · minimum ${format(currentSummary.minimum)} lx · maximum ${format(currentSummary.maximum)} lx · uniformity ${format(currentSummary.uniformity, 2)} (minimum / average).`);
   add("p", `${format(currentSummary.reachedLumens)} lm estimated to reach the surface (${format(currentSummary.fluxPercent)}% of transmitted lamp flux).`);
   add("p", $("#target-summary").textContent);
-  const measurementRows = [...$("#measurement-results").rows];
+  const measurementRows = [...$("#measurement-results").rows].slice(0, 5);
   if (measurementRows.length) {
     add("h2", "Meter checks");
     const list = document.createElement("ul");
     measurementRows.forEach((row) => add("li", [...row.cells].map((cell) => cell.textContent).join(" · "), list));
     report.append(list);
+    if ($("#measurement-results").rows.length > measurementRows.length) {
+      add("p", `First ${measurementRows.length} of ${$("#measurement-results").rows.length} meter checks shown to keep the report concise.`);
+    }
   }
   add("p", "Estimate only: ideal point lamps and a cosine-power beam model; direct light only, sampled coverage, no reflections, occlusion, fixture photometry, or compliance check.", report).className = "report-note";
 }
@@ -606,7 +609,7 @@ $("#copy-share-link").addEventListener("click", async () => {
     $("#share-message").textContent = error.message;
   }
 });
-$("#print-report").addEventListener("click", () => {
+$("#print-report-button").addEventListener("click", () => {
   if (!currentDesign) return;
   renderPrintReport();
   window.print();

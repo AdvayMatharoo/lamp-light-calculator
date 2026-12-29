@@ -221,11 +221,16 @@ export function suggestHeight(design, targetLux, { minHeight = 0.3, maxHeight = 
 }
 
 export function compareMeasurements(design, measurements) {
+  const errors = validateDesign(design);
+  if (errors.length) throw new RangeError(errors.join(" "));
   if (!Array.isArray(measurements)) throw new RangeError("Measurement readings must be an array.");
   return measurements.map((reading, index) => {
     if (!reading || ![reading.x, reading.y, reading.measuredLux].every(Number.isFinite)
       || reading.measuredLux < 0) {
       throw new RangeError(`Measurement ${index + 1} has invalid coordinates or lux.`);
+    }
+    if (Math.abs(reading.x) > design.surface.width / 2 || Math.abs(reading.y) > design.surface.depth / 2) {
+      throw new RangeError(`Measurement ${index + 1} coordinates are outside the surface.`);
     }
     const estimatedLux = illuminanceAtPoint(design, reading.x, reading.y);
     return {

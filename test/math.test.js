@@ -92,4 +92,6 @@ test("meter readings include estimated lux and percentage error", () => {
   assert.ok(Math.abs(rows[0].errorPercent - (Math.abs(rows[0].estimatedLux - 250) / 250) * 100) < 1e-10);
   assert.equal(rows[1].errorPercent, null);
   assert.throws(() => compareMeasurements(baseDesign, [{ x: 0, y: 0, measuredLux: -1 }]), /invalid/);
+  assert.throws(() => compareMeasurements(baseDesign, [{ x: 1, y: 0, measuredLux: 100 }]), /outside the surface/);
+  assert.throws(() => compareMeasurements({ ...baseDesign, surface: null }, []), /Surface width and depth/);
 });
