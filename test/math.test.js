@@ -62,6 +62,19 @@ test("invalid inputs are reported and rejected by calculations", () => {
   assert.throws(() => distributionExponent(180), /beam angle/);
 });
 
+test("room geometry rejects an outside surface or lamp while legacy designs remain valid", () => {
+  const design = {
+    ...baseDesign,
+    room: { width: 4, length: 4, ceilingHeight: 3 },
+    surface: { ...baseDesign.surface, x: 0.5, y: -0.25, height: 0.75 },
+    lamps: [{ ...baseDesign.lamps[0], x: 0.25, y: 0.25, height: 1.5 }],
+  };
+  assert.deepEqual(validateDesign(design), []);
+  assert.match(validateDesign({ ...design, lamps: [{ ...design.lamps[0], x: 3 }] })[0], /inside the room/);
+  assert.match(validateDesign({ ...design, surface: { ...design.surface, x: 2 } })[0], /fit inside the room/);
+  assert.deepEqual(validateDesign(baseDesign), []);
+});
+
 test("grid summary reports surface area light and uniformity", () => {
   const grid = calculateGrid(baseDesign, 10, 8);
   const summary = summarizeGrid(baseDesign, grid);

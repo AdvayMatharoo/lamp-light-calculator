@@ -98,9 +98,64 @@ function readDesign() {
     transmission: first.transmission,
     power: first.power,
     targetLux: Number($("#target-lux").value),
-    surface: { width: Number($("#surface-width").value), depth: Number($("#surface-depth").value) },
+    room: {
+      width: Number($("#room-width").value),
+      length: Number($("#room-length").value),
+      ceilingHeight: Number($("#ceiling-height").value),
+    },
+    surface: {
+      width: Number($("#surface-width").value),
+      depth: Number($("#surface-depth").value),
+      x: Number($("#surface-x").value),
+      y: Number($("#surface-y").value),
+      height: Number($("#surface-height").value),
+    },
     lamps,
   };
+}
+
+function roomForDesign(design) {
+  if (design.room) return design.room;
+  const surfaceX = design.surface.x ?? 0;
+  const surfaceY = design.surface.y ?? 0;
+  const extentX = Math.max(
+    Math.abs(surfaceX) + design.surface.width / 2,
+    ...design.lamps.map((lamp) => Math.abs(surfaceX + lamp.x)),
+  );
+  const extentY = Math.max(
+    Math.abs(surfaceY) + design.surface.depth / 2,
+    ...design.lamps.map((lamp) => Math.abs(surfaceY + lamp.y)),
+  );
+  return {
+    width: Math.max(4, 2 * (extentX + 0.25)),
+    length: Math.max(4, 2 * (extentY + 0.25)),
+    ceilingHeight: Math.max(3, ...design.lamps.map((lamp) => (design.surface.height ?? 0) + lamp.height + 0.25)),
+  };
+}
+
+function keepLampsInsideRoom() {
+  const width = Number($("#room-width").value);
+  const length = Number($("#room-length").value);
+  const ceilingHeight = Number($("#ceiling-height").value);
+  const surfaceX = Number($("#surface-x").value);
+  const surfaceY = Number($("#surface-y").value);
+  const surfaceHeight = Number($("#surface-height").value);
+  if (![width, length, ceilingHeight, surfaceX, surfaceY, surfaceHeight].every(Number.isFinite)
+    || width <= 0 || length <= 0 || ceilingHeight <= surfaceHeight) return;
+  lampList.querySelectorAll(".lamp-card").forEach((card) => {
+    const x = card.querySelector('[data-lamp="x"]');
+    const y = card.querySelector('[data-lamp="y"]');
+    const height = card.querySelector('[data-lamp="height"]');
+    if (Number.isFinite(Number(x.value))) {
+      x.value = Math.max(-width / 2 - surfaceX, Math.min(width / 2 - surfaceX, Number(x.value)));
+    }
+    if (Number.isFinite(Number(y.value))) {
+      y.value = Math.max(-length / 2 - surfaceY, Math.min(length / 2 - surfaceY, Number(y.value)));
+    }
+    if (Number.isFinite(Number(height.value))) {
+      height.value = Math.max(0.1, Math.min(ceilingHeight - surfaceHeight, Number(height.value)));
+    }
+  });
 }
 
 function format(value, digits = 1) {
@@ -512,8 +567,15 @@ function download(filename, content, type) {
 
 function loadDesign(design) {
   $("#target-lux").value = Number.isFinite(design.targetLux) ? design.targetLux : 300;
+  const room = roomForDesign(design);
+  $("#room-width").value = room.width;
+  $("#room-length").value = room.length;
+  $("#ceiling-height").value = room.ceilingHeight;
   $("#surface-width").value = design.surface.width;
   $("#surface-depth").value = design.surface.depth;
+  $("#surface-x").value = design.surface.x ?? 0;
+  $("#surface-y").value = design.surface.y ?? 0;
+  $("#surface-height").value = design.surface.height ?? 0;
   lampList.replaceChildren();
   design.lamps.forEach((lamp) => createLamp({
     ...lamp,
@@ -548,6 +610,10 @@ function loadSharedDesign() {
 
 form.addEventListener("submit", (event) => event.preventDefault());
 form.addEventListener("input", update);
+form.addEventListener("change", () => {
+  keepLampsInsideRoom();
+  update();
+});
 $("#task-preset").addEventListener("change", (event) => {
   const presets = {
     room: { flux: 800, beamAngle: 120, power: 8, targetLux: 100 },

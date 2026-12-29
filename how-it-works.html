@@ -45,7 +45,7 @@
 
       <section class="panel docs-panel">
         <h2>3. Read the map and totals</h2>
-        <p>The heat map evaluates a 240 × 160 grid over the selected rectangle and smoothly scales those samples to the responsive display. Average, minimum, maximum and uniformity (minimum divided by average) come from the samples. Target coverage is the share of equal-area grid cells whose sampled lux meets the selected target; it is an approximation, especially near sharp beam edges. A contour interpolated between samples marks the target boundary. CSV exports contain the same complete grid used for the displayed statistics.</p>
+        <p>The room inputs bound the lamp positions and work surface. Work-surface coordinates are measured from the room centre; lamp X/Y positions remain relative to the work-surface centre, and lamp height is above the work surface. The heat map evaluates a 240 × 160 grid over that surface and smoothly scales those samples to the responsive display. Average, minimum, maximum and uniformity (minimum divided by average) come from the samples. Target coverage is the share of equal-area grid cells whose sampled lux meets the selected target; it is an approximation, especially near sharp beam edges. A contour interpolated between samples marks the target boundary. CSV exports contain the same complete grid used for the displayed statistics.</p>
         <p>Surface lumens are estimated separately from the display grid. The app samples directions in the lamp's normalized cosine-power distribution, projects downward rays onto the surface, and counts the rays that land inside it. This keeps the estimate at or below the transmitted source flux, but finite sampling can miss or over-count rays close to the surface boundary. It is an estimate, not a conservation proof for a real fixture.</p>
         <p>The height helper checks common lamp heights from 0.3 m to 5.0 m in 0.1 m steps. It chooses the height with the highest sampled target coverage; ties prefer the higher minimum-to-average uniformity. Each candidate uses a 25 × 17 grid, so nearby heights or small coverage differences may not be resolved.</p>
       </section>
@@ -60,7 +60,7 @@
       <section class="panel docs-panel">
         <h2>What the model leaves out</h2>
         <ul>
-          <li>Reflections, inter-reflections, shadows, occlusion, room geometry and surface reflectance.</li>
+          <li>Reflections, inter-reflections, shadows, occlusion, room-surface light transport and surface reflectance.</li>
           <li>Fixture size, lenses, non-circular or measured intensity patterns, and IES/LDT photometric files.</li>
           <li>Changes over time, daylight, dimming behavior, tolerances and instrument uncertainty.</li>
           <li>Lighting standards, compliance requirements and safety decisions.</li>

@@ -19,6 +19,25 @@ export function validateDesign(design) {
     || !Number.isFinite(design.surface.depth) || design.surface.depth <= 0) {
     errors.push("Surface width and depth must be greater than 0 m.");
   }
+  if (design.surface && ["x", "y", "height"].some((key) => design.surface[key] !== undefined
+    && !Number.isFinite(design.surface[key]))) {
+    errors.push("Work surface position and height must be finite values.");
+  }
+  if (design.room !== undefined) {
+    const { width, length, ceilingHeight } = design.room ?? {};
+    if (![width, length, ceilingHeight].every((value) => Number.isFinite(value) && value > 0)) {
+      errors.push("Room width, length and ceiling height must be greater than 0 m.");
+    } else if (design.surface && Number.isFinite(design.surface.width) && Number.isFinite(design.surface.depth)) {
+      const surfaceX = design.surface.x ?? 0;
+      const surfaceY = design.surface.y ?? 0;
+      const surfaceHeight = design.surface.height ?? 0;
+      if (Math.abs(surfaceX) + design.surface.width / 2 > width / 2
+        || Math.abs(surfaceY) + design.surface.depth / 2 > length / 2
+        || surfaceHeight < 0 || surfaceHeight >= ceilingHeight) {
+        errors.push("The work surface must fit inside the room and below its ceiling.");
+      }
+    }
+  }
   if (!Array.isArray(design.lamps) || design.lamps.length < 1 || design.lamps.length > 4) {
     errors.push("A design must contain between 1 and 4 lamps.");
   } else {
@@ -36,6 +55,17 @@ export function validateDesign(design) {
           || (lamp.name !== undefined && typeof lamp.name !== "string")
           || (lamp.enabled !== undefined && typeof lamp.enabled !== "boolean")) {
           errors.push(`Lamp ${index + 1} has invalid specification values.`);
+        }
+        if (design.room && Number.isFinite(design.room.width) && Number.isFinite(design.room.length)
+          && Number.isFinite(design.room.ceilingHeight) && design.surface
+          && [lamp.x, lamp.y, lamp.height].every(Number.isFinite)) {
+          const worldX = (design.surface.x ?? 0) + lamp.x;
+          const worldY = (design.surface.y ?? 0) + lamp.y;
+          const surfaceHeight = design.surface.height ?? 0;
+          if (Math.abs(worldX) > design.room.width / 2 || Math.abs(worldY) > design.room.length / 2
+            || surfaceHeight + lamp.height > design.room.ceilingHeight) {
+            errors.push(`Lamp ${index + 1} must stay inside the room.`);
+          }
         }
       }
     });
