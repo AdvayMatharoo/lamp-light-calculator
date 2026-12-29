@@ -102,19 +102,21 @@ function colorFor(value, maximum) {
 }
 
 function drawHeatmap(canvas, grid, scaleMaximum, targetLux) {
-  const context = canvas.getContext("2d");
   const maximum = scaleMaximum ?? Math.max(...grid.cells.map((cell) => cell.lux));
-  const cellWidth = canvas.width / grid.columns;
-  const cellHeight = canvas.height / grid.rows;
+  const image = document.createElement("canvas");
+  image.width = grid.columns;
+  image.height = grid.rows;
+  const imageContext = image.getContext("2d");
+  const pixels = imageContext.createImageData(grid.columns, grid.rows);
   grid.cells.forEach((cell, index) => {
-    context.fillStyle = colorFor(cell.lux, maximum);
-    context.fillRect((index % grid.columns) * cellWidth, Math.floor(index / grid.columns) * cellHeight, Math.ceil(cellWidth), Math.ceil(cellHeight));
-    if (Number.isFinite(targetLux) && targetLux > 0 && cell.lux >= targetLux) {
-      context.strokeStyle = "rgba(255,255,255,.65)";
-      context.lineWidth = 1;
-      context.strokeRect((index % grid.columns) * cellWidth, Math.floor(index / grid.columns) * cellHeight, cellWidth, cellHeight);
-    }
+    const color = colorFor(cell.lux, maximum).match(/\d+/g).map(Number);
+    pixels.data.set([...color, 255], index * 4);
   });
+  imageContext.putImageData(pixels, 0, 0);
+  const context = canvas.getContext("2d");
+  context.imageSmoothingEnabled = true;
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
   return maximum;
 }
 
@@ -216,6 +218,7 @@ function update() {
   $("#export-png").disabled = false;
   const coverage = validTarget ? coverageStats(currentGrid, targetLux) : null;
   const maximum = drawHeatmap($("#heatmap"), currentGrid, undefined, validTarget ? targetLux : undefined);
+  $("#heatmap").style.aspectRatio = `${design.surface.width} / ${design.surface.depth}`;
   drawSideView($("#side-view"), design);
   $("#legend-range").textContent = `0 – ${format(maximum)} lux`;
   $("#axis-depth").innerHTML = `−Y<br><b>${format(design.surface.depth)} m</b><br>+Y`;

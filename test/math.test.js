@@ -52,6 +52,16 @@ test("grid summary reports surface area light and uniformity", () => {
   assert.ok(Math.abs(summarizeGrid(twoLamps, calculateGrid(twoLamps, 10, 8)).lumensPerWatt - summary.lumensPerWatt) < 1e-10);
 });
 
+test("the default map samples 240 columns by 160 rows", () => {
+  const grid = calculateGrid(baseDesign);
+  assert.equal(grid.columns, 240);
+  assert.equal(grid.rows, 160);
+  assert.equal(grid.cells.length, 240 * 160);
+  const coverage = coverageStats(grid, 200);
+  assert.equal(coverage.totalCells, grid.cells.length);
+  assert.equal(coverage.cellsMeetingTarget, grid.cells.filter((cell) => cell.lux >= 200).length);
+});
+
 test("narrow beams integrate accurately over a 3 by 3 metre surface", () => {
   for (const beamAngle of [1, 3, 5]) {
     const design = {

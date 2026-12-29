@@ -72,7 +72,7 @@ export function illuminanceAtPoint(design, x, y) {
   return design.lamps.reduce((total, lamp) => total + lampIlluminanceAtPoint(design, lamp, x, y), 0);
 }
 
-export function calculateGrid(design, columns = 61, rows = 41) {
+export function calculateGrid(design, columns = 240, rows = 160) {
   const errors = validateDesign(design);
   if (errors.length) throw new RangeError(errors.join(" "));
   if (!Number.isInteger(columns) || columns < 1 || !Number.isInteger(rows) || rows < 1) {
