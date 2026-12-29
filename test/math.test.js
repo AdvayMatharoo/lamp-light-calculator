@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateGrid, compareMeasurements, coverageStats, distributionExponent, illuminanceAtPoint, integrateReceivedLumens, lampIlluminanceAtPoint, suggestHeight, summarizeGrid, validateDesign } from "../math.js";
+import { calculateGrid, compareMeasurements, coverageStats, distributionExponent, illuminanceAtPoint, integrateReceivedLumens, lampContributionsAtPoint, lampIlluminanceAtPoint, suggestHeight, summarizeGrid, validateDesign } from "../math.js";
 
 const baseDesign = {
   flux: 800,
@@ -25,6 +25,28 @@ test("a centered lamp produces symmetric illuminance on opposite sides", () => {
 test("illuminance from multiple lamps sums their individual contributions", () => {
   const twoLamps = { ...baseDesign, lamps: [...baseDesign.lamps, { ...baseDesign.lamps[0] }] };
   assert.equal(illuminanceAtPoint(twoLamps, 0, 0), 2 * lampIlluminanceAtPoint(baseDesign, baseDesign.lamps[0], 0, 0));
+});
+
+test("identical lamps double lux and switching one off removes its point share", () => {
+  const twoLamps = {
+    ...baseDesign,
+    lamps: [
+      { ...baseDesign.lamps[0], name: "Left" },
+      { ...baseDesign.lamps[0], name: "Right" },
+    ],
+  };
+  assert.equal(illuminanceAtPoint(twoLamps, 0, 0), 2 * illuminanceAtPoint(baseDesign, 0, 0));
+  assert.deepEqual(lampContributionsAtPoint(twoLamps, 0, 0).map(({ sharePercent }) => sharePercent), [50, 50]);
+  const oneLampOff = { ...twoLamps, lamps: [twoLamps.lamps[0], { ...twoLamps.lamps[1], enabled: false }] };
+  assert.equal(illuminanceAtPoint(oneLampOff, 0, 0), illuminanceAtPoint(baseDesign, 0, 0));
+  assert.deepEqual(lampContributionsAtPoint(oneLampOff, 0, 0).map(({ sharePercent }) => sharePercent), [100, 0]);
+});
+
+test("surface flux statistics never report more than emitted light", () => {
+  const twoLamps = { ...baseDesign, lamps: [...baseDesign.lamps, { ...baseDesign.lamps[0] }] };
+  const summary = summarizeGrid(twoLamps, calculateGrid(twoLamps, 20, 12));
+  assert.ok(summary.reachedLumens <= summary.emittedLumens);
+  assert.ok(summary.fluxPercent <= 100);
 });
 
 test("light outside the forward hemisphere of a lamp is zero", () => {

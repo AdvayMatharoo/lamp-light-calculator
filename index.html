@@ -37,15 +37,6 @@
           </div>
           <form id="design-form" novalidate>
             <fieldset>
-              <legend>Lamp specification</legend>
-              <div class="field-grid">
-                <label>Luminous flux <span>lm</span><input id="flux" type="number" min="1" step="1" value="800" required></label>
-                <label>Full beam angle <span>°</span><input id="beam-angle" type="number" min="1" max="170" step="1" value="120" required></label>
-                <label>Shade transmission <span>%</span><input id="transmission" type="number" min="0" max="100" step="1" value="100" required></label>
-                <label>Power per lamp <span>W</span><input id="power" type="number" min="0.1" step="0.1" value="8" required></label>
-              </div>
-            </fieldset>
-            <fieldset>
               <legend>Illuminated surface</legend>
               <div class="field-grid">
                 <label>Width <span>m</span><input id="surface-width" type="number" min="0.1" step="0.1" value="1.2" required></label>
@@ -70,9 +61,9 @@
               <button class="button button-dark" id="apply-height" type="button" disabled>Apply suggested height</button>
             </fieldset>
             <fieldset>
-              <div class="legend-row"><legend>Lamp positions &amp; aim</legend><button class="text-button" id="add-lamp" type="button">＋ Add lamp</button></div>
+              <div class="legend-row">              <legend>Lamp settings &amp; positions</legend><button class="text-button" id="add-lamp" type="button">＋ Add lamp</button></div>
               <div id="lamp-list" class="lamp-list"></div>
-              <p class="field-hint">Coordinates are measured from the surface centre. Tilt is from straight down; direction is clockwise from +X.</p>
+              <p class="field-hint">Each lamp has independent output and power. Coordinates are measured from the surface centre. Tilt is from straight down; direction is clockwise from +X. Only switched-on lamps contribute.</p>
             </fieldset>
           </form>
           <div class="save-controls">
@@ -98,6 +89,7 @@
               </div>
             </div>
             <p id="point-readout" class="point-readout" role="status" aria-live="polite">Move a cursor or tap the map to inspect lux at a point.</p>
+            <p class="field-hint">Estimate is direct light only; it includes no reflections, occlusion or shadows.</p>
             <div class="legend" aria-label="Heat map scale from low to high illuminance">
               <span>LOW</span><div class="legend-gradient"></div><span>HIGH</span><span id="legend-range"></span>
             </div>
