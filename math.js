@@ -167,3 +167,70 @@ export function summarizeGrid(design, grid) {
     lumensPerWatt: design.power > 0 ? reachedLumens / (design.power * design.lamps.length) : 0,
   };
 }
+
+export function coverageStats(grid, targetLux) {
+  if (!Number.isFinite(targetLux) || targetLux < 0) {
+    throw new RangeError("Target illuminance must be 0 lux or greater.");
+  }
+  if (!grid || !Array.isArray(grid.cells) || grid.cells.length === 0) {
+    throw new RangeError("A non-empty illuminance grid is required.");
+  }
+  const cellsMeetingTarget = grid.cells.filter((cell) => cell.lux >= targetLux).length;
+  return {
+    cellsMeetingTarget,
+    totalCells: grid.cells.length,
+    coveragePercent: (cellsMeetingTarget / grid.cells.length) * 100,
+  };
+}
+
+export function suggestHeight(design, targetLux, { minHeight = 0.3, maxHeight = 5, step = 0.1 } = {}) {
+  const errors = validateDesign(design);
+  if (errors.length) throw new RangeError(errors.join(" "));
+  if (!Number.isFinite(targetLux) || targetLux <= 0) {
+    throw new RangeError("Target illuminance must be greater than 0 lux.");
+  }
+  if (!Number.isFinite(minHeight) || minHeight <= 0 || !Number.isFinite(maxHeight)
+    || maxHeight < minHeight || !Number.isFinite(step) || step <= 0) {
+    throw new RangeError("Height search range and step must be positive and ordered.");
+  }
+  const candidateCount = Math.floor((maxHeight - minHeight) / step) + 1;
+  if (candidateCount > 200) throw new RangeError("Height search is limited to 200 candidates.");
+
+  let best = null;
+  for (let index = 0; index < candidateCount; index += 1) {
+    const height = minHeight + index * step;
+    const candidate = {
+      ...design,
+      lamps: design.lamps.map((lamp) => ({ ...lamp, height })),
+    };
+    const grid = calculateGrid(candidate, 25, 17);
+    const coverage = coverageStats(grid, targetLux);
+    const values = grid.cells.map((cell) => cell.lux);
+    const average = values.reduce((total, value) => total + value, 0) / values.length;
+    const minimum = Math.min(...values);
+    const uniformity = average > 0 ? minimum / average : 0;
+    if (!best || coverage.coveragePercent > best.coveragePercent
+      || (coverage.coveragePercent === best.coveragePercent && uniformity > best.uniformity)) {
+      best = { height, coveragePercent: coverage.coveragePercent, uniformity };
+    }
+  }
+  return best;
+}
+
+export function compareMeasurements(design, measurements) {
+  if (!Array.isArray(measurements)) throw new RangeError("Measurement readings must be an array.");
+  return measurements.map((reading, index) => {
+    if (!reading || ![reading.x, reading.y, reading.measuredLux].every(Number.isFinite)
+      || reading.measuredLux < 0) {
+      throw new RangeError(`Measurement ${index + 1} has invalid coordinates or lux.`);
+    }
+    const estimatedLux = illuminanceAtPoint(design, reading.x, reading.y);
+    return {
+      ...reading,
+      estimatedLux,
+      errorPercent: reading.measuredLux > 0
+        ? (Math.abs(estimatedLux - reading.measuredLux) / reading.measuredLux) * 100
+        : null,
+    };
+  });
+}

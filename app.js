@@ -1,4 +1,6 @@
-import { calculateGrid, illuminanceAtPoint, summarizeGrid, validateDesign } from "./math.js";
+import {
+  calculateGrid, compareMeasurements, coverageStats, illuminanceAtPoint, summarizeGrid, suggestHeight, validateDesign,
+} from "./math.js";
 
 const $ = (selector) => document.querySelector(selector);
 const form = $("#design-form");
@@ -7,6 +9,9 @@ const HEAT_COLORS = ["#263e8d", "#277ebc", "#42b9bd", "#9bcc70", "#f3d44a", "#e9
 const STORAGE_KEY = "lumen-field-designs";
 let currentDesign = null;
 let currentGrid = null;
+let currentSummary = null;
+let suggestedHeight = null;
+let heatmapPoint = null;
 
 function createLamp(lamp = {}) {
   const index = lampList.children.length;
@@ -95,7 +100,7 @@ function colorFor(value, maximum) {
   return `rgb(${a.map((channel, i) => Math.round(channel + (b[i] - channel) * fraction)).join(",")})`;
 }
 
-function drawHeatmap(canvas, grid, scaleMaximum) {
+function drawHeatmap(canvas, grid, scaleMaximum, targetLux) {
   const context = canvas.getContext("2d");
   const maximum = scaleMaximum ?? Math.max(...grid.cells.map((cell) => cell.lux));
   const cellWidth = canvas.width / grid.columns;
@@ -103,6 +108,11 @@ function drawHeatmap(canvas, grid, scaleMaximum) {
   grid.cells.forEach((cell, index) => {
     context.fillStyle = colorFor(cell.lux, maximum);
     context.fillRect((index % grid.columns) * cellWidth, Math.floor(index / grid.columns) * cellHeight, Math.ceil(cellWidth), Math.ceil(cellHeight));
+    if (Number.isFinite(targetLux) && targetLux > 0 && cell.lux >= targetLux) {
+      context.strokeStyle = "rgba(255,255,255,.65)";
+      context.lineWidth = 1;
+      context.strokeRect((index % grid.columns) * cellWidth, Math.floor(index / grid.columns) * cellHeight, cellWidth, cellHeight);
+    }
   });
   return maximum;
 }
@@ -162,11 +172,25 @@ function showError(message = "") {
 }
 
 function update() {
+  suggestedHeight = null;
+  heatmapPoint = null;
+  $("#apply-height").disabled = true;
+  $("#suggestion-message").textContent = "";
+  $("#share-link").value = "";
+  $("#copy-share-link").disabled = true;
+  $("#share-message").textContent = "";
   const design = readDesign();
   const errors = validateDesign(design);
+  const targetLux = Number($("#target-lux").value);
+  const validTarget = Number.isFinite(targetLux) && targetLux > 0;
+  $("#suggest-height").disabled = !validTarget || errors.length > 0;
+  $("#export-json").disabled = errors.length > 0;
+  $("#create-share-link").disabled = errors.length > 0;
+  $("#print-report").disabled = errors.length > 0;
   if (errors.length) {
     currentDesign = null;
     currentGrid = null;
+    currentSummary = null;
     $("#export-csv").disabled = true;
     $("#export-png").disabled = true;
     ["center", "maximum", "minimum", "average", "uniformity", "lumens", "efficacy"].forEach((metric) => {
@@ -174,6 +198,10 @@ function update() {
     });
     $("#metric-flux-percent").textContent = "of emitted flux";
     $("#legend-range").textContent = "";
+    $("#target-summary").textContent = validTarget ? "Target coverage is unavailable until the design inputs are valid." : "Enter a target above 0 lux.";
+    $("#point-readout").textContent = "Point illuminance is unavailable until the design inputs are valid.";
+    $("#measurement-results").replaceChildren();
+    $("#measurement-message").textContent = "Measurement estimates are unavailable until the design inputs are valid.";
     $("#heatmap").getContext("2d").clearRect(0, 0, $("#heatmap").width, $("#heatmap").height);
     $("#side-view").getContext("2d").clearRect(0, 0, $("#side-view").width, $("#side-view").height);
     showError(errors[0]);
@@ -182,11 +210,22 @@ function update() {
   currentDesign = design;
   currentGrid = calculateGrid(design);
   const stats = summarizeGrid(design, currentGrid);
+  currentSummary = stats;
   $("#export-csv").disabled = false;
   $("#export-png").disabled = false;
-  const maximum = drawHeatmap($("#heatmap"), currentGrid);
+  const coverage = validTarget ? coverageStats(currentGrid, targetLux) : null;
+  const maximum = drawHeatmap($("#heatmap"), currentGrid, undefined, validTarget ? targetLux : undefined);
   drawSideView($("#side-view"), design);
   $("#legend-range").textContent = `0 – ${format(maximum)} lux`;
+  $("#axis-depth").innerHTML = `−Y<br><b>${format(design.surface.depth)} m</b><br>+Y`;
+  $("#axis-depth").setAttribute("aria-label", `Surface depth ${format(design.surface.depth)} metres; negative Y at top, positive Y at bottom.`);
+  $("#axis-x-start").textContent = `−${format(design.surface.width / 2)} m`;
+  $("#axis-width").textContent = `Width ${format(design.surface.width)} m`;
+  $("#axis-x-end").textContent = `+${format(design.surface.width / 2)} m`;
+  $("#target-summary").textContent = coverage
+    ? `${coverage.coveragePercent.toFixed(1)}% of sampled surface area meets the ${format(targetLux)} lx target (${coverage.cellsMeetingTarget} of ${coverage.totalCells} cells). White cell outlines mark areas meeting target.`
+    : "Enter a target above 0 lux to show target coverage.";
+  $("#point-readout").textContent = "Move a cursor or tap the map to inspect lux at a point.";
   $("#metric-center").textContent = format(stats.center);
   $("#metric-maximum").textContent = format(stats.maximum);
   $("#metric-minimum").textContent = format(stats.minimum);
@@ -196,7 +235,106 @@ function update() {
   $("#metric-flux-percent").textContent = `${format(stats.fluxPercent)}% of emitted flux`;
   $("#metric-efficacy").textContent = format(stats.lumensPerWatt);
   $("#heatmap").setAttribute("aria-label", `Illuminance heat map: centre ${format(stats.center)} lux, minimum ${format(stats.minimum)} lux, maximum ${format(stats.maximum)} lux.`);
+  $("#heatmap").setAttribute("aria-description", `${format(design.surface.width)} metres wide by ${format(design.surface.depth)} metres deep.`);
+  renderMeasurements();
   showError();
+}
+
+function createMeasurementRow() {
+  const row = document.createElement("div");
+  row.className = "measurement-row";
+  row.innerHTML = `
+    <label>X position <span>m</span><input type="number" data-reading="x" step="any" value="0"></label>
+    <label>Y position <span>m</span><input type="number" data-reading="y" step="any" value="0"></label>
+    <label>Meter reading <span>lux</span><input type="number" data-reading="measuredLux" min="0" step="any" placeholder="Enter lux"></label>
+    <button class="button button-outline remove-reading" type="button">Remove point</button>`;
+  row.querySelector(".remove-reading").addEventListener("click", () => {
+    row.remove();
+    renderMeasurements();
+  });
+  $("#measurement-list").append(row);
+  renderMeasurements();
+}
+
+function renderMeasurements() {
+  const resultBody = $("#measurement-results");
+  resultBody.replaceChildren();
+  $("#measurement-message").textContent = "";
+  if (!currentDesign) return;
+  const rows = [...$("#measurement-list").children];
+  const completed = rows.filter((row) => row.querySelector('[data-reading="measuredLux"]').value.trim() !== "");
+  if (!completed.length) return;
+  const readings = [];
+  for (const [index, row] of completed.entries()) {
+    const inputs = Object.fromEntries([...row.querySelectorAll("[data-reading]")].map((input) => [input.dataset.reading, input.value]));
+    if (!inputs.x.trim() || !inputs.y.trim() || !inputs.measuredLux.trim()
+      || !Object.values(inputs).every((value) => Number.isFinite(Number(value)))) {
+      $("#measurement-message").textContent = `Complete X, Y, and meter lux for measurement ${index + 1}.`;
+      return;
+    }
+    readings.push({ x: Number(inputs.x), y: Number(inputs.y), measuredLux: Number(inputs.measuredLux) });
+  }
+  try {
+    compareMeasurements(currentDesign, readings).forEach((reading) => {
+      const resultRow = document.createElement("tr");
+      [
+        `(${format(reading.x)}, ${format(reading.y)}) m`,
+        `${format(reading.measuredLux)} lx`,
+        `${format(reading.estimatedLux)} lx`,
+        reading.errorPercent === null ? "— (zero meter reading)" : `${format(reading.errorPercent)}%`,
+      ].forEach((value) => {
+        const cell = document.createElement("td");
+        cell.textContent = value;
+        resultRow.append(cell);
+      });
+      resultBody.append(resultRow);
+    });
+  } catch (error) {
+    $("#measurement-message").textContent = `Could not compare readings: ${error.message}`;
+  }
+}
+
+function updatePointReadout(event) {
+  if (!currentDesign) return;
+  const canvas = $("#heatmap");
+  const bounds = canvas.getBoundingClientRect();
+  const xRatio = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
+  const yRatio = Math.max(0, Math.min(1, (event.clientY - bounds.top) / bounds.height));
+  const x = -currentDesign.surface.width / 2 + xRatio * currentDesign.surface.width;
+  const y = -currentDesign.surface.depth / 2 + yRatio * currentDesign.surface.depth;
+  heatmapPoint = { x, y };
+  $("#point-readout").textContent = `X ${format(x, 2)} m · Y ${format(y, 2)} m · ${format(illuminanceAtPoint(currentDesign, x, y))} lux`;
+}
+
+function renderPrintReport() {
+  if (!currentDesign || !currentSummary) return;
+  const report = $("#print-report");
+  report.replaceChildren();
+  const add = (tag, text, parent = report) => {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    parent.append(element);
+    return element;
+  };
+  add("h1", "Lighting design report");
+  add("p", `Created from current app inputs · ${new Date().toLocaleDateString()}`);
+  add("h2", "Design");
+  add("p", `${format(currentDesign.surface.width)} m × ${format(currentDesign.surface.depth)} m surface · ${currentDesign.lamps.length} lamp(s) · ${format(currentDesign.flux)} lm each · ${format(currentDesign.beamAngle)}° full beam · ${format(currentDesign.transmission)}% transmission · ${format(currentDesign.power)} W each`);
+  const lampListReport = document.createElement("ul");
+  currentDesign.lamps.forEach((lamp, index) => add("li", `Lamp ${index + 1}: X ${format(lamp.x)} m, Y ${format(lamp.y)} m, height ${format(lamp.height)} m, tilt ${format(lamp.tilt)}°, direction ${format(lamp.direction)}°`, lampListReport));
+  report.append(lampListReport);
+  add("h2", "Estimated surface results");
+  add("p", `Centre ${format(currentSummary.center)} lx · average ${format(currentSummary.average)} lx · minimum ${format(currentSummary.minimum)} lx · maximum ${format(currentSummary.maximum)} lx · uniformity ${format(currentSummary.uniformity, 2)} (minimum / average).`);
+  add("p", `${format(currentSummary.reachedLumens)} lm estimated to reach the surface (${format(currentSummary.fluxPercent)}% of transmitted lamp flux).`);
+  add("p", $("#target-summary").textContent);
+  const measurementRows = [...$("#measurement-results").rows];
+  if (measurementRows.length) {
+    add("h2", "Meter checks");
+    const list = document.createElement("ul");
+    measurementRows.forEach((row) => add("li", [...row.cells].map((cell) => cell.textContent).join(" · "), list));
+    report.append(list);
+  }
+  add("p", "Estimate only: ideal point lamps and a cosine-power beam model; direct light only, sampled coverage, no reflections, occlusion, fixture photometry, or compliance check.", report).className = "report-note";
 }
 
 function getSavedDesigns() {
@@ -299,8 +437,61 @@ function loadDesign(design) {
   update();
 }
 
+function loadSharedDesign() {
+  const encoded = new URLSearchParams(location.hash.slice(1)).get("design");
+  if (!encoded) return false;
+  try {
+    const shared = JSON.parse(encoded);
+    if (shared.version !== undefined && shared.version !== 1) throw new Error("This design link uses an unsupported version.");
+    const design = shared.design ?? shared;
+    const errors = validateDesign(design);
+    if (errors.length) throw new Error(errors[0]);
+    loadDesign(design);
+    $("#share-link").value = location.href;
+    $("#copy-share-link").disabled = false;
+    $("#share-message").textContent = "Design loaded from the URL. Changes are local until you create a new link.";
+    return true;
+  } catch (error) {
+    $("#share-message").textContent = `Could not load design link: ${error.message}`;
+    return false;
+  }
+}
+
 form.addEventListener("submit", (event) => event.preventDefault());
 form.addEventListener("input", update);
+$("#task-preset").addEventListener("change", (event) => {
+  const presets = {
+    room: { flux: 800, beamAngle: 120, power: 8, targetLux: 100 },
+    reading: { flux: 800, beamAngle: 60, power: 8, targetLux: 300 },
+    desk: { flux: 1000, beamAngle: 60, power: 10, targetLux: 500 },
+    detail: { flux: 1500, beamAngle: 40, power: 14, targetLux: 750 },
+  };
+  const preset = presets[event.target.value];
+  if (!preset) return;
+  $("#flux").value = preset.flux;
+  $("#beam-angle").value = preset.beamAngle;
+  $("#power").value = preset.power;
+  $("#target-lux").value = preset.targetLux;
+  update();
+});
+$("#suggest-height").addEventListener("click", () => {
+  try {
+    const targetLux = Number($("#target-lux").value);
+    const result = suggestHeight(readDesign(), targetLux);
+    suggestedHeight = result.height;
+    $("#suggestion-message").textContent = `Searched 0.3–5 m in 0.1 m steps using a 25 × 17 area sample. Best estimated target coverage: ${format(result.coveragePercent)}%; ties prefer higher min/average uniformity (${format(result.uniformity, 2)}). Suggested common height: ${format(result.height)} m. This is an estimate, not a measured result.`;
+    $("#apply-height").disabled = false;
+  } catch (error) {
+    $("#suggestion-message").textContent = `Could not suggest a height: ${error.message}`;
+  }
+});
+$("#apply-height").addEventListener("click", () => {
+  if (!Number.isFinite(suggestedHeight)) return;
+  const height = suggestedHeight;
+  lampList.querySelectorAll('input[data-lamp="height"]').forEach((input) => { input.value = height; });
+  update();
+  $("#suggestion-message").textContent = `Applied ${format(height)} m to all lamps. Adjust any lamp height manually if needed.`;
+});
 $("#add-lamp").addEventListener("click", () => {
   if (lampList.children.length < 4) {
     createLamp();
@@ -370,6 +561,72 @@ $("#export-csv").addEventListener("click", () => {
   const rows = ["x_m,y_m,illuminance_lux", ...currentGrid.cells.map((cell) => `${cell.x.toFixed(4)},${cell.y.toFixed(4)},${cell.lux.toFixed(4)}`)];
   download("lumen-field-illuminance.csv", rows.join("\n"), "text/csv;charset=utf-8");
 });
+$("#export-json").addEventListener("click", () => {
+  if (!currentDesign) return;
+  download("lumen-field-design.json", JSON.stringify({ version: 1, design: currentDesign }, null, 2), "application/json");
+});
+$("#import-json").addEventListener("change", async (event) => {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  try {
+    const imported = JSON.parse(await file.text());
+    if (imported.version !== undefined && imported.version !== 1) throw new Error("Unsupported design JSON version.");
+    const design = imported.design ?? imported;
+    const errors = validateDesign(design);
+    if (errors.length) throw new Error(errors[0]);
+    loadDesign(design);
+    $("#share-message").textContent = "Design JSON imported. Review the editable inputs before using it.";
+  } catch (error) {
+    $("#share-message").textContent = `Could not import design JSON: ${error.message}`;
+  } finally {
+    event.target.value = "";
+  }
+});
+$("#create-share-link").addEventListener("click", () => {
+  if (!currentDesign) return;
+  const url = new URL(location.href);
+  url.hash = new URLSearchParams({ design: JSON.stringify({ version: 1, design: currentDesign }) }).toString();
+  history.replaceState(null, "", url);
+  $("#share-link").value = url.href;
+  $("#copy-share-link").disabled = false;
+  $("#share-message").textContent = "Share link created; the design is encoded in the URL and is not uploaded.";
+});
+$("#copy-share-link").addEventListener("click", async () => {
+  const link = $("#share-link").value;
+  if (!link) return;
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error("Clipboard access is unavailable. Select and copy the link from the field.");
+    await navigator.clipboard.writeText(link);
+    $("#share-message").textContent = "Design link copied to the clipboard.";
+  } catch (error) {
+    $("#share-link").focus();
+    $("#share-link").select();
+    $("#share-message").textContent = error.message;
+  }
+});
+$("#print-report").addEventListener("click", () => {
+  if (!currentDesign) return;
+  renderPrintReport();
+  window.print();
+});
+$("#add-measurement").addEventListener("click", createMeasurementRow);
+$("#measurement-list").addEventListener("input", renderMeasurements);
+$("#heatmap").addEventListener("pointermove", updatePointReadout);
+$("#heatmap").addEventListener("pointerdown", updatePointReadout);
+$("#heatmap").addEventListener("keydown", (event) => {
+  if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key) || !currentDesign) return;
+  event.preventDefault();
+  const point = heatmapPoint ?? { x: 0, y: 0 };
+  const step = event.shiftKey ? 0.1 : 0.01;
+  if (event.key === "ArrowLeft") point.x -= step;
+  if (event.key === "ArrowRight") point.x += step;
+  if (event.key === "ArrowUp") point.y -= step;
+  if (event.key === "ArrowDown") point.y += step;
+  const x = Math.max(-currentDesign.surface.width / 2, Math.min(currentDesign.surface.width / 2, point.x));
+  const y = Math.max(-currentDesign.surface.depth / 2, Math.min(currentDesign.surface.depth / 2, point.y));
+  heatmapPoint = { x, y };
+  $("#point-readout").textContent = `X ${format(x, 2)} m · Y ${format(y, 2)} m · ${format(illuminanceAtPoint(currentDesign, x, y))} lux`;
+});
 $("#export-png").addEventListener("click", () => {
   $("#heatmap").toBlob((blob) => {
     if (!blob) {
@@ -407,4 +664,5 @@ try {
 createLamp();
 updateLampLabels();
 refreshSavedDesigns();
-update();
+createMeasurementRow();
+if (!loadSharedDesign()) update();

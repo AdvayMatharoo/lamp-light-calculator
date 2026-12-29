@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateGrid, distributionExponent, illuminanceAtPoint, integrateReceivedLumens, lampIlluminanceAtPoint, summarizeGrid, validateDesign } from "../math.js";
+import { calculateGrid, compareMeasurements, coverageStats, distributionExponent, illuminanceAtPoint, integrateReceivedLumens, lampIlluminanceAtPoint, suggestHeight, summarizeGrid, validateDesign } from "../math.js";
 
 const baseDesign = {
   flux: 800,
@@ -64,4 +64,31 @@ test("narrow beams integrate accurately over a 3 by 3 metre surface", () => {
     assert.ok(summary.fluxPercent <= 100.5, `${beamAngle}° beam reports ${summary.fluxPercent}%`);
     assert.ok(Math.abs(integrateReceivedLumens(design) - design.flux) <= design.flux * 0.005);
   }
+});
+
+test("target coverage counts sampled area at or above the selected lux", () => {
+  const coverage = coverageStats({ cells: [{ lux: 99 }, { lux: 100 }, { lux: 250 }] }, 100);
+  assert.equal(coverage.cellsMeetingTarget, 2);
+  assert.equal(coverage.totalCells, 3);
+  assert.ok(Math.abs(coverage.coveragePercent - 200 / 3) < 1e-12);
+  assert.throws(() => coverageStats({ cells: [] }, 100), /non-empty/);
+});
+
+test("height suggestion searches the configured range and reports coverage and uniformity", () => {
+  const result = suggestHeight(baseDesign, 200, { minHeight: 0.5, maxHeight: 1.5, step: 0.5 });
+  assert.ok(result.height >= 0.5 && result.height <= 1.5);
+  assert.ok(result.coveragePercent >= 0 && result.coveragePercent <= 100);
+  assert.ok(result.uniformity >= 0 && result.uniformity <= 1);
+  assert.throws(() => suggestHeight(baseDesign, 0), /greater than 0/);
+});
+
+test("meter readings include estimated lux and percentage error", () => {
+  const rows = compareMeasurements(baseDesign, [
+    { x: 0, y: 0, measuredLux: 250 },
+    { x: 0.2, y: 0, measuredLux: 0 },
+  ]);
+  assert.ok(Math.abs(rows[0].estimatedLux - 254.6479) < 0.01);
+  assert.ok(Math.abs(rows[0].errorPercent - (Math.abs(rows[0].estimatedLux - 250) / 250) * 100) < 1e-10);
+  assert.equal(rows[1].errorPercent, null);
+  assert.throws(() => compareMeasurements(baseDesign, [{ x: 0, y: 0, measuredLux: -1 }]), /invalid/);
 });

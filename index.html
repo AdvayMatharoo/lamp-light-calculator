@@ -50,6 +50,23 @@
               </div>
             </fieldset>
             <fieldset>
+              <legend>Task target and examples</legend>
+              <label>Typical example preset
+                <select id="task-preset">
+                  <option value="">Choose an editable example</option>
+                  <option value="room">General room · 800 lm · 100 lx (typical example)</option>
+                  <option value="reading">Reading · 800 lm · 300 lx (typical example)</option>
+                  <option value="desk">Desk task · 1000 lm · 500 lx (typical example)</option>
+                  <option value="detail">Detailed task · 1500 lm · 750 lx (typical example)</option>
+                </select>
+              </label>
+              <p class="field-hint">Examples only, not fixture specifications or required standards. All values remain editable.</p>
+              <label>Target illuminance <span>lux</span><input id="target-lux" type="number" min="0.1" step="any" value="300" required></label>
+              <button class="button button-outline suggestion-button" id="suggest-height" type="button">Suggest a height</button>
+              <p id="suggestion-message" class="inline-message" role="status" aria-live="polite"></p>
+              <button class="button button-dark" id="apply-height" type="button" disabled>Apply suggested height</button>
+            </fieldset>
+            <fieldset>
               <div class="legend-row"><legend>Lamp positions &amp; aim</legend><button class="text-button" id="add-lamp" type="button">＋ Add lamp</button></div>
               <div id="lamp-list" class="lamp-list"></div>
               <p class="field-hint">Coordinates are measured from the surface centre. Tilt is from straight down; direction is clockwise from +X.</p>
@@ -69,12 +86,19 @@
               <span class="live-indicator"><i></i> LIVE ESTIMATE</span>
             </div>
             <div class="heatmap-wrap">
-              <canvas id="heatmap" width="720" height="400" role="img" aria-label="Illuminance heat map of the surface"></canvas>
-              <div class="heatmap-axis"><span>−X</span><span>Surface width</span><span>+X</span></div>
+              <div class="map-layout">
+                <span id="axis-depth" class="map-y-axis" aria-label="Surface depth">−Y<br><b>0.8 m</b><br>+Y</span>
+                <div class="map-main">
+                  <canvas id="heatmap" width="720" height="400" role="img" tabindex="0" aria-describedby="point-readout target-summary" aria-label="Illuminance heat map of the surface"></canvas>
+                  <div class="heatmap-axis"><span id="axis-x-start">−0.6 m</span><span id="axis-width">Width 1.2 m</span><span id="axis-x-end">+0.6 m</span></div>
+                </div>
+              </div>
             </div>
+            <p id="point-readout" class="point-readout" role="status" aria-live="polite">Move a cursor or tap the map to inspect lux at a point.</p>
             <div class="legend" aria-label="Heat map scale from low to high illuminance">
               <span>LOW</span><div class="legend-gradient"></div><span>HIGH</span><span id="legend-range"></span>
             </div>
+            <p id="target-summary" class="target-summary" role="status" aria-live="polite">Target coverage will appear here.</p>
             <div class="metric-grid" aria-live="polite">
               <div class="metric metric-featured"><span>Centre</span><strong id="metric-center">—</strong><small>lux</small></div>
               <div class="metric"><span>Maximum</span><strong id="metric-maximum">—</strong><small>lux</small></div>
@@ -116,6 +140,38 @@
           <span id="storage-message" class="inline-message" role="status"></span>
         </div>
       </section>
+
+      <section class="panel tools-panel">
+        <div class="panel-heading"><div><p class="eyebrow">FIELD CHECK</p><h2>Compare meter readings</h2></div></div>
+        <p class="section-copy">Enter measured lux and the point coordinates from the surface centre. Percentage error is relative to the meter reading; zero readings have no defined percentage.</p>
+        <div id="measurement-list" class="measurement-list"></div>
+        <button class="button button-outline" id="add-measurement" type="button">＋ Add measurement point</button>
+        <div class="measurement-table-wrap">
+          <table class="measurement-table">
+            <thead><tr><th>Point (X, Y)</th><th>Measured</th><th>Estimated</th><th>Absolute error</th></tr></thead>
+            <tbody id="measurement-results"></tbody>
+          </table>
+        </div>
+        <p id="measurement-message" class="inline-message" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="panel tools-panel share-panel">
+        <div class="panel-heading"><div><p class="eyebrow">PORTABLE DESIGN</p><h2>Share and export</h2></div></div>
+        <p class="section-copy">A share link stores the current design values in the URL hash. Anyone with the link can edit them; it does not save data on a server.</p>
+        <div class="share-actions">
+          <button class="button button-outline" id="create-share-link" type="button">Create share link</button>
+          <label class="share-link-label">Design link<input id="share-link" type="url" readonly placeholder="Create a link to this design"></label>
+          <button class="button button-outline" id="copy-share-link" type="button" disabled>Copy link</button>
+        </div>
+        <p id="share-message" class="inline-message" role="status" aria-live="polite"></p>
+        <div class="export-row">
+          <button class="button button-outline" id="export-json" type="button">↓ Export JSON</button>
+          <label class="button button-outline import-label" for="import-json">↑ Import JSON<input id="import-json" type="file" accept="application/json,.json"></label>
+          <button class="button button-outline" id="print-report" type="button">Print one-page report</button>
+        </div>
+      </section>
+
+      <section id="print-report" aria-label="Lighting design report"></section>
 
       <footer><span>LUMEN FIELD · CONCEPT ESTIMATOR</span><span>Use for exploration, not specification.</span></footer>
     </main>
