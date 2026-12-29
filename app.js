@@ -149,6 +149,7 @@ function readDesign() {
       x: Number($("#surface-x").value),
       y: Number($("#surface-y").value),
       height: Number($("#surface-height").value),
+      orientation: $("#surface-orientation").value,
     },
     lamps,
   };
@@ -354,12 +355,31 @@ function drawRoomPlan(canvas, design) {
   ctx.strokeRect(originX - width * scale / 2, originY - length * scale / 2, width * scale, length * scale);
   ctx.fillStyle = "rgba(212, 243, 82, .22)";
   ctx.strokeStyle = "#90a923";
-  const topLeft = toCanvas(
-    (design.surface.x ?? 0) - design.surface.width / 2,
-    (design.surface.y ?? 0) + design.surface.depth / 2,
-  );
-  ctx.fillRect(topLeft.x, topLeft.y, design.surface.width * scale, design.surface.depth * scale);
-  ctx.strokeRect(topLeft.x, topLeft.y, design.surface.width * scale, design.surface.depth * scale);
+  const orientation = design.surface.orientation ?? "horizontal";
+  if (orientation === "wall-north" || orientation === "wall-south") {
+    const wallY = orientation === "wall-north" ? length / 2 : -length / 2;
+    const start = toCanvas((design.surface.x ?? 0) - design.surface.width / 2, wallY);
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(start.x, start.y);
+    ctx.lineTo(start.x + design.surface.width * scale, start.y);
+    ctx.stroke();
+  } else if (orientation === "wall-east" || orientation === "wall-west") {
+    const wallX = orientation === "wall-east" ? width / 2 : -width / 2;
+    const start = toCanvas(wallX, (design.surface.y ?? 0) - design.surface.width / 2);
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(start.x, start.y);
+    ctx.lineTo(start.x, start.y - design.surface.width * scale);
+    ctx.stroke();
+  } else {
+    const topLeft = toCanvas(
+      (design.surface.x ?? 0) - design.surface.width / 2,
+      (design.surface.y ?? 0) + design.surface.depth / 2,
+    );
+    ctx.fillRect(topLeft.x, topLeft.y, design.surface.width * scale, design.surface.depth * scale);
+    ctx.strokeRect(topLeft.x, topLeft.y, design.surface.width * scale, design.surface.depth * scale);
+  }
   design.lamps.forEach((lamp, index) => {
     const position = toCanvas((design.surface.x ?? 0) + lamp.x, (design.surface.y ?? 0) + lamp.y);
     ctx.globalAlpha = lamp.enabled === false ? 0.35 : 1;
@@ -699,6 +719,7 @@ function loadDesign(design) {
   $("#surface-x").value = design.surface.x ?? 0;
   $("#surface-y").value = design.surface.y ?? 0;
   $("#surface-height").value = design.surface.height ?? 0;
+  $("#surface-orientation").value = design.surface.orientation ?? "horizontal";
   lampList.replaceChildren();
   design.lamps.forEach((lamp) => createLamp({
     ...lamp,
@@ -752,6 +773,32 @@ $("#task-preset").addEventListener("change", (event) => {
     card.querySelector('[data-lamp="power"]').value = preset.power;
   });
   $("#target-lux").value = preset.targetLux;
+  update();
+});
+$("#surface-orientation").addEventListener("change", (event) => {
+  const orientation = event.target.value;
+  const roomWidth = Number($("#room-width").value);
+  const roomLength = Number($("#room-length").value);
+  const ceilingHeight = Number($("#ceiling-height").value);
+  if (orientation === "floor") {
+    $("#surface-width").value = roomWidth;
+    $("#surface-depth").value = roomLength;
+    $("#surface-x").value = 0;
+    $("#surface-y").value = 0;
+    $("#surface-height").value = 0;
+  } else if (orientation === "wall-north" || orientation === "wall-south") {
+    $("#surface-width").value = roomWidth;
+    $("#surface-depth").value = ceilingHeight;
+    $("#surface-x").value = 0;
+    $("#surface-y").value = 0;
+    $("#surface-height").value = ceilingHeight / 2;
+  } else if (orientation === "wall-east" || orientation === "wall-west") {
+    $("#surface-width").value = roomLength;
+    $("#surface-depth").value = ceilingHeight;
+    $("#surface-x").value = 0;
+    $("#surface-y").value = 0;
+    $("#surface-height").value = ceilingHeight / 2;
+  }
   update();
 });
 $("#suggest-height").addEventListener("click", () => {

@@ -46,6 +46,14 @@
             </fieldset>
             <fieldset>
               <legend>Illuminated surface</legend>
+              <label>Surface facing<select id="surface-orientation">
+                <option value="horizontal">Horizontal work surface</option>
+                <option value="floor">Room floor</option>
+                <option value="wall-north">North wall</option>
+                <option value="wall-east">East wall</option>
+                <option value="wall-south">South wall</option>
+                <option value="wall-west">West wall</option>
+              </select></label>
               <div class="field-grid">
                 <label>Width <span>m</span><input id="surface-width" type="number" min="0.1" step="0.1" value="1.2" required></label>
                 <label>Depth <span>m</span><input id="surface-depth" type="number" min="0.1" step="0.1" value="0.8" required></label>
@@ -53,7 +61,7 @@
                 <label>Centre Y in room <span>m</span><input id="surface-y" type="number" step="any" value="0" required></label>
                 <label>Work surface height <span>m</span><input id="surface-height" type="number" min="0" step="any" value="0" required></label>
               </div>
-              <p class="field-hint">The surface must fit within the room. Lamp X/Y coordinates are measured from this surface centre; lamp heights are above this work surface.</p>
+              <p class="field-hint">Select a horizontal patch, the floor, or one of the four room walls. Walls use X/Y as along-wall and vertical offsets. Lamp positions stay inside the room; direct-only calculations have no shadows.</p>
             </fieldset>
             <fieldset>
               <legend>Task target and examples</legend>

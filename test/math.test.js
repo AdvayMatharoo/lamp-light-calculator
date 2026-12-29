@@ -124,6 +124,23 @@ test("room geometry rejects an outside surface or lamp while legacy designs rema
   assert.deepEqual(validateDesign(baseDesign), []);
 });
 
+test("floor and four inside wall faces receive light from their inward-facing normals", () => {
+  const room = { width: 4, length: 4, ceilingHeight: 3 };
+  const lamp = { ...baseDesign.lamps[0], height: 0.6 };
+  const wallSurface = { width: 4, depth: 3, x: 0, y: 0, height: 1.5 };
+  for (const orientation of ["wall-north", "wall-east", "wall-south", "wall-west"]) {
+    const design = { ...baseDesign, room, surface: { ...wallSurface, orientation }, lamps: [lamp] };
+    assert.ok(illuminanceAtPoint(design, 0, 0) > 0, `${orientation} should face into the room`);
+  }
+  const floor = {
+    ...baseDesign,
+    room,
+    surface: { width: 4, depth: 4, x: 0, y: 0, height: 0, orientation: "floor" },
+    lamps: [lamp],
+  };
+  assert.ok(illuminanceAtPoint(floor, 0, 0) > 0);
+});
+
 test("grid summary reports surface area light and uniformity", () => {
   const grid = calculateGrid(baseDesign, 10, 8);
   const summary = summarizeGrid(baseDesign, grid);

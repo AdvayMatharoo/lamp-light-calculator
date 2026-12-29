@@ -31,9 +31,24 @@ export function validateDesign(design) {
       const surfaceX = design.surface.x ?? 0;
       const surfaceY = design.surface.y ?? 0;
       const surfaceHeight = design.surface.height ?? 0;
-      if (Math.abs(surfaceX) + design.surface.width / 2 > width / 2
+      const orientation = design.surface.orientation ?? "horizontal";
+      if (!["horizontal", "floor", "wall-north", "wall-south", "wall-east", "wall-west"].includes(orientation)) {
+        errors.push("Choose a supported work surface or room face.");
+      } else if (orientation === "wall-north" || orientation === "wall-south") {
+        if (Math.abs(surfaceX) + design.surface.width / 2 > width / 2
+          || surfaceHeight - design.surface.depth / 2 < 0
+          || surfaceHeight + design.surface.depth / 2 > ceilingHeight) {
+          errors.push("The work surface must fit inside the room and below its ceiling.");
+        }
+      } else if (orientation === "wall-east" || orientation === "wall-west") {
+        if (Math.abs(surfaceY) + design.surface.width / 2 > length / 2
+          || surfaceHeight - design.surface.depth / 2 < 0
+          || surfaceHeight + design.surface.depth / 2 > ceilingHeight) {
+          errors.push("The work surface must fit inside the room and below its ceiling.");
+        }
+      } else if (Math.abs(surfaceX) + design.surface.width / 2 > width / 2
         || Math.abs(surfaceY) + design.surface.depth / 2 > length / 2
-        || surfaceHeight < 0 || surfaceHeight >= ceilingHeight) {
+        || (orientation === "horizontal" && (surfaceHeight < 0 || surfaceHeight >= ceilingHeight))) {
         errors.push("The work surface must fit inside the room and below its ceiling.");
       }
     }
@@ -125,67 +140,95 @@ function aimVector(lamp) {
   };
 }
 
+function surfacePoint(design, x, y) {
+  const { surface, room } = design;
+  const centerX = surface.x ?? 0;
+  const centerY = surface.y ?? 0;
+  const height = surface.height ?? 0;
+  switch (surface.orientation ?? "horizontal") {
+    case "floor":
+      return { x: centerX + x, y: centerY + y, z: 0, normal: { x: 0, y: 0, z: 1 } };
+    case "wall-north":
+      return { x: centerX + x, y: room.length / 2, z: height + y, normal: { x: 0, y: -1, z: 0 } };
+    case "wall-south":
+      return { x: centerX + x, y: -room.length / 2, z: height + y, normal: { x: 0, y: 1, z: 0 } };
+    case "wall-east":
+      return { x: room.width / 2, y: centerY + x, z: height + y, normal: { x: -1, y: 0, z: 0 } };
+    case "wall-west":
+      return { x: -room.width / 2, y: centerY + x, z: height + y, normal: { x: 1, y: 0, z: 0 } };
+    default:
+      return { x: centerX + x, y: centerY + y, z: height, normal: { x: 0, y: 0, z: 1 } };
+  }
+}
+
+function lampPoint(design, lamp, offsetX = 0, offsetY = 0) {
+  return {
+    x: (design.surface.x ?? 0) + lamp.x + offsetX,
+    y: (design.surface.y ?? 0) + lamp.y + offsetY,
+    z: (design.surface.height ?? 0) + lamp.height,
+  };
+}
+
+function pointIlluminanceFromSource(design, lamp, source, point, normal, sourceType, flux, sourceAim) {
+  const dx = point.x - source.x;
+  const dy = point.y - source.y;
+  const dz = point.z - source.z;
+  const distanceSquared = dx * dx + dy * dy + dz * dz;
+  const distance = Math.sqrt(distanceSquared);
+  if (distance === 0) return 0;
+  const receiverCosine = (normal.x * -dx + normal.y * -dy + normal.z * -dz) / distance;
+  if (receiverCosine <= 0) return 0;
+  if (sourceType === "bare-bulb" || sourceType === "tube") {
+    return (flux / (4 * Math.PI)) * receiverCosine / distanceSquared;
+  }
+  const sourceCosine = (sourceAim.x * dx + sourceAim.y * dy + sourceAim.z * dz) / distance;
+  if (sourceCosine <= 0) return 0;
+  if (sourceType === "flat-panel" || sourceType === "led-strip") {
+    return (flux / Math.PI) * sourceCosine * receiverCosine / distanceSquared;
+  }
+  const cosineTheta = sourceCosine;
+  const exponent = distributionExponent(lampSpecification(design, lamp).beamAngle);
+  const intensity = ((exponent + 1) * flux) / (2 * Math.PI) * cosineTheta ** exponent;
+  return intensity * receiverCosine / distanceSquared;
+}
+
 export function lampIlluminanceAtPoint(design, lamp, x, y) {
   if (lamp.enabled === false) return 0;
   const specification = lampSpecification(design, lamp);
   const totalFlux = specification.flux * (specification.transmission / 100) * (specification.dimming / 100);
   if (totalFlux <= 0) return 0;
+  const point = surfacePoint(design, x, y);
   const sourceType = specification.sourceType;
-  if (sourceType === "bare-bulb") {
-    const dx = x - lamp.x;
-    const dy = y - lamp.y;
-    const distanceSquared = dx * dx + dy * dy + lamp.height * lamp.height;
-    const distance = Math.sqrt(distanceSquared);
-    return (totalFlux / (4 * Math.PI)) * (lamp.height / distance) / distanceSquared;
+  if (sourceType === "spotlight" || sourceType === "bare-bulb") {
+    return pointIlluminanceFromSource(
+      design, lamp, lampPoint(design, lamp), point, point.normal, sourceType, totalFlux, aimVector(lamp),
+    );
   }
-  if (sourceType === "flat-panel" || sourceType === "led-strip" || sourceType === "tube") {
-    const segmentCount = sourceType === "flat-panel" ? 9 : 8;
-    const sourceAim = aimVector(lamp);
-    const sourceDirection = radians(lamp.direction);
-    const along = { x: Math.cos(sourceDirection), y: Math.sin(sourceDirection) };
-    const across = { x: -Math.sin(sourceDirection), y: Math.cos(sourceDirection) };
-    const panelSide = sourceType === "flat-panel" ? 3 : segmentCount;
-    let total = 0;
-    for (let index = 0; index < segmentCount; index += 1) {
-      const row = sourceType === "flat-panel" ? Math.floor(index / panelSide) : 0;
-      const column = sourceType === "flat-panel" ? index % panelSide : index;
-      const alongOffset = sourceType === "flat-panel"
-        ? ((column + 0.5) / panelSide - 0.5) * specification.sourceLength
-        : ((index + 0.5) / segmentCount - 0.5) * specification.sourceLength;
-      const acrossOffset = sourceType === "flat-panel"
-        ? ((row + 0.5) / panelSide - 0.5) * specification.sourceWidth
-        : 0;
-      const sourceX = lamp.x + along.x * alongOffset + across.x * acrossOffset;
-      const sourceY = lamp.y + along.y * alongOffset + across.y * acrossOffset;
-      const dx = x - sourceX;
-      const dy = y - sourceY;
-      const distanceSquared = dx * dx + dy * dy + lamp.height * lamp.height;
-      const distance = Math.sqrt(distanceSquared);
-      const incidenceCosine = lamp.height / distance;
-      if (sourceType === "tube") {
-        total += (totalFlux / segmentCount / (4 * Math.PI)) * incidenceCosine / distanceSquared;
-      } else {
-        const sourceCosine = (sourceAim.x * dx + sourceAim.y * dy - sourceAim.z * lamp.height) / distance;
-        if (sourceCosine > 0) {
-          total += (totalFlux / segmentCount / Math.PI) * sourceCosine * incidenceCosine / distanceSquared;
-        }
-      }
-    }
-    return total;
+  const segmentCount = sourceType === "flat-panel" ? 9 : 8;
+  const sourceAim = aimVector(lamp);
+  const sourceDirection = radians(lamp.direction);
+  const along = { x: Math.cos(sourceDirection), y: Math.sin(sourceDirection) };
+  const across = { x: -Math.sin(sourceDirection), y: Math.cos(sourceDirection) };
+  const panelSide = sourceType === "flat-panel" ? 3 : segmentCount;
+  let total = 0;
+  for (let index = 0; index < segmentCount; index += 1) {
+    const row = sourceType === "flat-panel" ? Math.floor(index / panelSide) : 0;
+    const column = sourceType === "flat-panel" ? index % panelSide : index;
+    const alongOffset = sourceType === "flat-panel"
+      ? ((column + 0.5) / panelSide - 0.5) * specification.sourceLength
+      : ((index + 0.5) / segmentCount - 0.5) * specification.sourceLength;
+    const acrossOffset = sourceType === "flat-panel"
+      ? ((row + 0.5) / panelSide - 0.5) * specification.sourceWidth
+      : 0;
+    const source = lampPoint(design, lamp,
+      along.x * alongOffset + across.x * acrossOffset,
+      along.y * alongOffset + across.y * acrossOffset);
+    const segmentType = sourceType === "tube" ? "tube" : "flat-panel";
+    total += pointIlluminanceFromSource(
+      design, lamp, source, point, point.normal, segmentType, totalFlux / segmentCount, sourceAim,
+    );
   }
-  const dx = x - lamp.x;
-  const dy = y - lamp.y;
-  const dz = -lamp.height;
-  const distanceSquared = dx * dx + dy * dy + dz * dz;
-  const distance = Math.sqrt(distanceSquared);
-  const aim = aimVector(lamp);
-  const cosineTheta = (aim.x * dx + aim.y * dy + aim.z * dz) / distance;
-  if (cosineTheta <= 0) return 0;
-
-  const exponent = distributionExponent(specification.beamAngle);
-  const intensity = ((exponent + 1) * totalFlux) / (2 * Math.PI)
-    * cosineTheta ** exponent;
-  return intensity * (lamp.height / distance) / distanceSquared;
+  return total;
 }
 
 export function lampContributionsAtPoint(design, x, y) {
@@ -251,7 +294,7 @@ export function integrateReceivedLumens(design, radialSamples = 128, azimuthSamp
     if (lamp.enabled === false) continue;
     const specification = lampSpecification(design, lamp);
     const sourceLumens = specification.flux * (specification.transmission / 100) * (specification.dimming / 100);
-    if (specification.sourceType !== "spotlight") {
+    if (specification.sourceType !== "spotlight" || design.surface.orientation?.startsWith("wall-")) {
       const samples = 80;
       const cellArea = (width * depth) / (samples * samples);
       let lampReachedLumens = 0;

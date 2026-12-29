@@ -1,6 +1,6 @@
 # Lumen Field
 
-Lumen Field is a plain HTML, CSS and JavaScript tool for exploring how one to four idealized lamps illuminate a flat surface. It is a concept estimator, not lighting-design or compliance software.
+Lumen Field is a plain HTML, CSS and JavaScript tool for exploring how one to four idealized lamps illuminate a selected horizontal work surface, floor, or inside wall face. It is a concept estimator, not lighting-design or compliance software.
 
 ![Lumen Field calculator screenshot](./lumen-field.png)
 
@@ -42,7 +42,7 @@ The GitHub Actions workflow runs the same command on every push and pull request
 
 ## Limitations
 
-The model uses ideal point sources and a cosine-power intensity distribution. It includes direct light only: no reflections, occlusion, finite fixture size, room geometry, surface properties, daylight or measured fixture photometry. Lux maps and target coverage are sampled; the separate angular lumen estimate is also numerical and can be approximate near surface boundaries. Height suggestions use a coarse search and grid. Presets are editable examples, not standards or product claims.
+The model uses simplified source shapes and a cosine-power spotlight distribution. It includes direct light only: no reflections, furniture, occlusion, shadows, room-surface light transport, daylight or measured fixture photometry. Room faces can be selected individually; they are not a complete multi-surface lighting solution. Lux maps and target coverage are sampled; the separate angular lumen estimate is also numerical and can be approximate near surface boundaries. Height suggestions use a coarse search and grid. Presets are editable examples, not standards or product claims.
 
 Do not use this app in place of measurements, fixture-specific IES/LDT files, professional lighting analysis, or a compliance or safety calculation. See [the model guide](./how-it-works.html) for details.
 
