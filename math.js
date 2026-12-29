@@ -52,6 +52,11 @@ export function validateDesign(design) {
           || !Number.isFinite(specification.beamAngle) || specification.beamAngle < 1 || specification.beamAngle > 170
           || !Number.isFinite(specification.transmission) || specification.transmission < 0 || specification.transmission > 100
           || !Number.isFinite(specification.power) || specification.power <= 0
+          || !["spotlight", "bare-bulb", "flat-panel", "led-strip", "tube"].includes(specification.sourceType)
+          || !Number.isFinite(specification.dimming) || specification.dimming < 0 || specification.dimming > 100
+          || !Number.isFinite(specification.colorTemperature) || specification.colorTemperature < 1800 || specification.colorTemperature > 10000
+          || !Number.isFinite(specification.sourceLength) || specification.sourceLength <= 0
+          || !Number.isFinite(specification.sourceWidth) || specification.sourceWidth <= 0
           || (lamp.name !== undefined && typeof lamp.name !== "string")
           || (lamp.enabled !== undefined && typeof lamp.enabled !== "boolean")) {
           errors.push(`Lamp ${index + 1} has invalid specification values.`);
@@ -73,6 +78,21 @@ export function validateDesign(design) {
   return errors;
 }
 
+export function estimateMixedColorTemperature(design) {
+  const errors = validateDesign(design);
+  if (errors.length) throw new RangeError(errors.join(" "));
+  let weightedTemperature = 0;
+  let emittedLumens = 0;
+  design.lamps.forEach((lamp) => {
+    if (lamp.enabled === false) return;
+    const specification = lampSpecification(design, lamp);
+    const contribution = specification.flux * (specification.transmission / 100) * (specification.dimming / 100);
+    weightedTemperature += specification.colorTemperature * contribution;
+    emittedLumens += contribution;
+  });
+  return emittedLumens > 0 ? weightedTemperature / emittedLumens : null;
+}
+
 export function distributionExponent(beamAngle) {
   if (!Number.isFinite(beamAngle) || beamAngle < 1 || beamAngle > 170) {
     throw new RangeError("Full beam angle must be between 1 and 170 degrees.");
@@ -87,6 +107,11 @@ function lampSpecification(design, lamp) {
     beamAngle: lamp.beamAngle ?? design.beamAngle,
     transmission: lamp.transmission ?? design.transmission,
     power: lamp.power ?? design.power,
+    sourceType: lamp.sourceType ?? "spotlight",
+    dimming: lamp.dimming ?? 100,
+    colorTemperature: lamp.colorTemperature ?? 4000,
+    sourceLength: lamp.sourceLength ?? 1,
+    sourceWidth: lamp.sourceWidth ?? 0.3,
   };
 }
 
@@ -103,6 +128,51 @@ function aimVector(lamp) {
 export function lampIlluminanceAtPoint(design, lamp, x, y) {
   if (lamp.enabled === false) return 0;
   const specification = lampSpecification(design, lamp);
+  const totalFlux = specification.flux * (specification.transmission / 100) * (specification.dimming / 100);
+  if (totalFlux <= 0) return 0;
+  const sourceType = specification.sourceType;
+  if (sourceType === "bare-bulb") {
+    const dx = x - lamp.x;
+    const dy = y - lamp.y;
+    const distanceSquared = dx * dx + dy * dy + lamp.height * lamp.height;
+    const distance = Math.sqrt(distanceSquared);
+    return (totalFlux / (4 * Math.PI)) * (lamp.height / distance) / distanceSquared;
+  }
+  if (sourceType === "flat-panel" || sourceType === "led-strip" || sourceType === "tube") {
+    const segmentCount = sourceType === "flat-panel" ? 9 : 8;
+    const sourceAim = aimVector(lamp);
+    const sourceDirection = radians(lamp.direction);
+    const along = { x: Math.cos(sourceDirection), y: Math.sin(sourceDirection) };
+    const across = { x: -Math.sin(sourceDirection), y: Math.cos(sourceDirection) };
+    const panelSide = sourceType === "flat-panel" ? 3 : segmentCount;
+    let total = 0;
+    for (let index = 0; index < segmentCount; index += 1) {
+      const row = sourceType === "flat-panel" ? Math.floor(index / panelSide) : 0;
+      const column = sourceType === "flat-panel" ? index % panelSide : index;
+      const alongOffset = sourceType === "flat-panel"
+        ? ((column + 0.5) / panelSide - 0.5) * specification.sourceLength
+        : ((index + 0.5) / segmentCount - 0.5) * specification.sourceLength;
+      const acrossOffset = sourceType === "flat-panel"
+        ? ((row + 0.5) / panelSide - 0.5) * specification.sourceWidth
+        : 0;
+      const sourceX = lamp.x + along.x * alongOffset + across.x * acrossOffset;
+      const sourceY = lamp.y + along.y * alongOffset + across.y * acrossOffset;
+      const dx = x - sourceX;
+      const dy = y - sourceY;
+      const distanceSquared = dx * dx + dy * dy + lamp.height * lamp.height;
+      const distance = Math.sqrt(distanceSquared);
+      const incidenceCosine = lamp.height / distance;
+      if (sourceType === "tube") {
+        total += (totalFlux / segmentCount / (4 * Math.PI)) * incidenceCosine / distanceSquared;
+      } else {
+        const sourceCosine = (sourceAim.x * dx + sourceAim.y * dy - sourceAim.z * lamp.height) / distance;
+        if (sourceCosine > 0) {
+          total += (totalFlux / segmentCount / Math.PI) * sourceCosine * incidenceCosine / distanceSquared;
+        }
+      }
+    }
+    return total;
+  }
   const dx = x - lamp.x;
   const dy = y - lamp.y;
   const dz = -lamp.height;
@@ -113,7 +183,7 @@ export function lampIlluminanceAtPoint(design, lamp, x, y) {
   if (cosineTheta <= 0) return 0;
 
   const exponent = distributionExponent(specification.beamAngle);
-  const intensity = ((exponent + 1) * specification.flux * (specification.transmission / 100)) / (2 * Math.PI)
+  const intensity = ((exponent + 1) * totalFlux) / (2 * Math.PI)
     * cosineTheta ** exponent;
   return intensity * (lamp.height / distance) / distanceSquared;
 }
@@ -180,6 +250,21 @@ export function integrateReceivedLumens(design, radialSamples = 128, azimuthSamp
   for (const lamp of design.lamps) {
     if (lamp.enabled === false) continue;
     const specification = lampSpecification(design, lamp);
+    const sourceLumens = specification.flux * (specification.transmission / 100) * (specification.dimming / 100);
+    if (specification.sourceType !== "spotlight") {
+      const samples = 80;
+      const cellArea = (width * depth) / (samples * samples);
+      let lampReachedLumens = 0;
+      for (let row = 0; row < samples; row += 1) {
+        const y = minY + ((row + 0.5) / samples) * depth;
+        for (let column = 0; column < samples; column += 1) {
+          const x = minX + ((column + 0.5) / samples) * width;
+          lampReachedLumens += lampIlluminanceAtPoint(design, lamp, x, y) * cellArea;
+        }
+      }
+      reachedLumens += Math.min(lampReachedLumens, sourceLumens);
+      continue;
+    }
     const exponent = distributionExponent(specification.beamAngle);
     const tilt = radians(lamp.tilt);
     const direction = radians(lamp.direction);
@@ -212,8 +297,7 @@ export function integrateReceivedLumens(design, radialSamples = 128, azimuthSamp
       }
     }
 
-    reachedLumens += specification.flux * (specification.transmission / 100)
-      * raysInside / (radialSamples * azimuthSamples);
+    reachedLumens += Math.min(sourceLumens, sourceLumens * raysInside / (radialSamples * azimuthSamples));
   }
 
   return reachedLumens;
@@ -228,10 +312,11 @@ export function summarizeGrid(design, grid) {
   const activeLamps = design.lamps.filter((lamp) => lamp.enabled !== false);
   const sourceLumens = activeLamps.reduce((total, lamp) => {
     const specification = lampSpecification(design, lamp);
-    return total + specification.flux * (specification.transmission / 100);
+    return total + specification.flux * (specification.transmission / 100) * (specification.dimming / 100);
   }, 0);
   const reachedLumens = Math.min(sourceLumens, integrateReceivedLumens(design));
-  const power = activeLamps.reduce((total, lamp) => total + lampSpecification(design, lamp).power, 0);
+  const power = activeLamps.reduce((total, lamp) => total + lampSpecification(design, lamp).power
+    * (lampSpecification(design, lamp).dimming / 100), 0);
   return {
     center: illuminanceAtPoint(design, 0, 0),
     minimum,

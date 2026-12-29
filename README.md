@@ -16,7 +16,7 @@ Open `http://localhost:8000`. The same static files can be hosted from the repos
 
 ## How to use
 
-1. Set the room and work-surface size and position, then give each lamp its own name, flux, beam angle, transmission, power and on/off state.
+1. Set the room and work-surface size and position, then choose a source model and give each lamp its own name, flux, beam angle, transmission, power, dimming, colour temperature and on/off state. The mixed colour temperature is an approximate lumen-weighted average.
 2. Add or edit lamp positions, heights and aim in the number inputs or drag lamps on the room plan. X and Y coordinates are measured from the surface centre; tilt is from straight down. A tapped map point shows each lamp's lux and share.
 3. Optionally choose a labelled typical example preset. Preset values are editable and are not product specifications or required lighting levels.
 4. Enter a target illuminance to see the sampled area meeting it. Use **Suggest a height** to compare common heights, then choose whether to apply the suggestion.

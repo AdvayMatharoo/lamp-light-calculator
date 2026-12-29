@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateGrid, compareMeasurements, coverageStats, distributionExponent, illuminanceAtPoint, integrateReceivedLumens, lampContributionsAtPoint, lampIlluminanceAtPoint, suggestHeight, summarizeGrid, validateDesign } from "../math.js";
+import { calculateGrid, compareMeasurements, coverageStats, distributionExponent, estimateMixedColorTemperature, illuminanceAtPoint, integrateReceivedLumens, lampContributionsAtPoint, lampIlluminanceAtPoint, suggestHeight, summarizeGrid, validateDesign } from "../math.js";
 
 const baseDesign = {
   flux: 800,
@@ -40,6 +40,55 @@ test("identical lamps double lux and switching one off removes its point share",
   const oneLampOff = { ...twoLamps, lamps: [twoLamps.lamps[0], { ...twoLamps.lamps[1], enabled: false }] };
   assert.equal(illuminanceAtPoint(oneLampOff, 0, 0), illuminanceAtPoint(baseDesign, 0, 0));
   assert.deepEqual(lampContributionsAtPoint(oneLampOff, 0, 0).map(({ sharePercent }) => sharePercent), [100, 0]);
+});
+
+test("bare bulbs use inverse-square isotropic intensity and dimming scales output", () => {
+  const bulb = {
+    ...baseDesign,
+    lamps: [{ ...baseDesign.lamps[0], sourceType: "bare-bulb" }],
+  };
+  assert.ok(Math.abs(illuminanceAtPoint(bulb, 0, 0) - 800 / (4 * Math.PI)) < 1e-10);
+  const dimmed = { ...bulb, lamps: [{ ...bulb.lamps[0], dimming: 50 }] };
+  assert.ok(Math.abs(illuminanceAtPoint(dimmed, 0, 0) * 2 - illuminanceAtPoint(bulb, 0, 0)) < 1e-10);
+});
+
+test("panels, LED strips and tubes produce finite segmented-source illuminance", () => {
+  for (const sourceType of ["flat-panel", "led-strip", "tube"]) {
+    const design = { ...baseDesign, lamps: [{ ...baseDesign.lamps[0], sourceType }] };
+    const value = illuminanceAtPoint(design, 0, 0);
+    assert.ok(Number.isFinite(value) && value > 0, `${sourceType} illuminance is ${value}`);
+    const summary = summarizeGrid(design, calculateGrid(design, 8, 6));
+    assert.ok(summary.fluxPercent <= 100);
+  }
+});
+
+test("received flux sums different source models without exceeding emitted flux", () => {
+  const mixed = {
+    ...baseDesign,
+    lamps: [
+      { ...baseDesign.lamps[0] },
+      { ...baseDesign.lamps[0], sourceType: "flat-panel" },
+    ],
+  };
+  const combined = summarizeGrid(mixed, calculateGrid(mixed, 8, 6));
+  const spotlight = summarizeGrid({ ...baseDesign }, calculateGrid(baseDesign, 8, 6));
+  const panelDesign = { ...baseDesign, lamps: [{ ...baseDesign.lamps[0], sourceType: "flat-panel" }] };
+  const panel = summarizeGrid(panelDesign, calculateGrid(panelDesign, 8, 6));
+  assert.ok(combined.reachedLumens > Math.max(spotlight.reachedLumens, panel.reachedLumens));
+  assert.ok(combined.reachedLumens <= combined.emittedLumens);
+});
+
+test("mixed colour temperature is approximate and weighted by enabled emitted lumens", () => {
+  const design = {
+    ...baseDesign,
+    lamps: [
+      { ...baseDesign.lamps[0], colorTemperature: 2700 },
+      { ...baseDesign.lamps[0], colorTemperature: 6500, flux: 800 },
+    ],
+  };
+  assert.equal(estimateMixedColorTemperature(design), 4600);
+  assert.equal(estimateMixedColorTemperature({ ...design, lamps: [{ ...design.lamps[0], enabled: false }, design.lamps[1]] }), 6500);
+  assert.equal(estimateMixedColorTemperature({ ...design, lamps: design.lamps.map((lamp) => ({ ...lamp, enabled: false })) }), null);
 });
 
 test("surface flux statistics never report more than emitted light", () => {

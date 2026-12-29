@@ -1,5 +1,5 @@
 import {
-  calculateGrid, compareMeasurements, coverageStats, illuminanceAtPoint, lampContributionsAtPoint, summarizeGrid, suggestHeight, validateDesign,
+  calculateGrid, compareMeasurements, coverageStats, estimateMixedColorTemperature, illuminanceAtPoint, lampContributionsAtPoint, summarizeGrid, suggestHeight, validateDesign,
 } from "./math.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -28,13 +28,25 @@ function createLamp(lamp = {}) {
   const card = document.createElement("section");
   card.className = "lamp-card";
   card.innerHTML = `
-    <div class="lamp-card-head"><span>Lamp ${index + 1}</span><label class="lamp-enabled">On <input type="checkbox" data-lamp="enabled" ${lamp.enabled === false ? "" : "checked"}></label>${index ? '<button class="remove-lamp" type="button">Remove</button>' : ""}</div>
+    <div class="lamp-card-head"><span>Lamp ${index + 1}</span><label class="lamp-enabled">On <input type="checkbox" data-lamp="enabled" ${lamp.enabled === false ? "" : "checked"}></label><button class="duplicate-lamp" type="button" data-index="${index}" ${lampList.children.length >= 4 ? "disabled" : ""}>Duplicate</button>${index ? '<button class="remove-lamp" type="button">Remove</button>' : ""}</div>
     <label>Name<input type="text" data-lamp="name" maxlength="40"></label>
+    <label>Light source<select data-lamp="sourceType">
+      <option value="spotlight">Spotlight · cosine-power beam</option>
+      <option value="bare-bulb">Bare bulb · isotropic</option>
+      <option value="flat-panel">Flat panel · Lambertian elements</option>
+      <option value="led-strip">LED strip · segmented Lambertian</option>
+      <option value="tube">Tube · segmented isotropic</option>
+    </select></label>
     <div class="field-grid">
       ${lampField("Luminous flux", "flux", lamp.flux ?? 800)}
       ${lampField("Beam angle", "beamAngle", lamp.beamAngle ?? 120)}
       ${lampField("Transmission", "transmission", lamp.transmission ?? 100)}
       ${lampField("Power", "power", lamp.power ?? 8)}
+      <label>Dimming <span>%</span><input type="range" data-lamp="dimming" min="0" max="100" step="1" value="${lamp.dimming ?? 100}"></label>
+      ${lampField("Dimming", "dimming", lamp.dimming ?? 100)}
+      ${lampField("Colour temperature", "colorTemperature", lamp.colorTemperature ?? 4000)}
+      ${lampField("Source length", "sourceLength", lamp.sourceLength ?? 1)}
+      ${lampField("Source width", "sourceWidth", lamp.sourceWidth ?? 0.3)}
       ${lampField("X position", "x", newX)}
       ${lampField("Y position", "y", lamp.y ?? 0)}
       ${lampField("Height", "height", lamp.height ?? 0.6)}
@@ -42,6 +54,7 @@ function createLamp(lamp = {}) {
       ${lampField("Direction", "direction", lamp.direction ?? 0)}
     </div>`;
   card.querySelector('[data-lamp="name"]').value = lamp.name || `Lamp ${index + 1}`;
+  card.querySelector('[data-lamp="sourceType"]').value = lamp.sourceType ?? "spotlight";
   lampList.append(card);
   card.querySelector(".remove-lamp")?.addEventListener("click", () => {
     card.remove();
@@ -49,14 +62,23 @@ function createLamp(lamp = {}) {
     update();
   });
   card.querySelectorAll("input").forEach((input) => {
-    input.addEventListener("input", update);
+    input.addEventListener("input", () => {
+      if (input.dataset.lamp === "dimming" && input.type === "range") {
+        card.querySelector('input[type="number"][data-lamp="dimming"]').value = input.value;
+      } else if (input.dataset.lamp === "dimming" && input.type === "number") {
+        card.querySelector('input[type="range"][data-lamp="dimming"]').value = input.value;
+      }
+      update();
+    });
     input.addEventListener("change", update);
   });
+  card.querySelector('[data-lamp="sourceType"]').addEventListener("change", update);
 }
 
 function lampField(label, key, value) {
   const units = {
     flux: "lm", beamAngle: "°", transmission: "%", power: "W",
+    dimming: "%", colorTemperature: "K", sourceLength: "m", sourceWidth: "m",
     x: "m", y: "m", height: "m", tilt: "°", direction: "°",
   };
   const constraints = key === "height" ? 'min="0.1"' : key === "tilt" ? 'min="0" max="89"' : "";
@@ -66,6 +88,7 @@ function lampField(label, key, value) {
 function updateLampLabels() {
   [...lampList.children].forEach((card, index) => {
     card.querySelector(".lamp-card-head span").textContent = `Lamp ${index + 1}`;
+    card.querySelector(".duplicate-lamp").dataset.index = index;
     const remove = card.querySelector(".remove-lamp");
     if (!index && remove) remove.remove();
     if (index && !remove) {
@@ -83,7 +106,23 @@ function updateLampLabels() {
   });
   $("#add-lamp").disabled = lampList.children.length >= 4;
   $("#add-lamp").textContent = lampList.children.length >= 4 ? "Maximum 4 lamps" : "＋ Add lamp";
+  lampList.querySelectorAll(".duplicate-lamp").forEach((button) => { button.disabled = lampList.children.length >= 4; });
 }
+
+lampList.addEventListener("click", (event) => {
+  const button = event.target.closest(".duplicate-lamp");
+  if (!button || lampList.children.length >= 4) return;
+  const source = lampList.children[Number(button.dataset.index)];
+  if (!source) return;
+  const duplicate = Object.fromEntries([...source.querySelectorAll("input[data-lamp], select[data-lamp]")].map((input) => [
+    input.dataset.lamp,
+    input.type === "checkbox" ? input.checked : (input.type === "number" || input.type === "range" ? Number(input.value) : input.value),
+  ]));
+  duplicate.name = `${duplicate.name} copy`;
+  createLamp(duplicate);
+  updateLampLabels();
+  update();
+});
 
 function readDesign() {
   const lamps = [...lampList.children].map((card) => Object.fromEntries(
@@ -401,7 +440,7 @@ function update() {
     currentSummary = null;
     $("#export-csv").disabled = true;
     $("#export-png").disabled = true;
-    ["center", "maximum", "minimum", "average", "uniformity", "lumens", "efficacy"].forEach((metric) => {
+    ["center", "maximum", "minimum", "average", "uniformity", "lumens", "efficacy", "mixed-temperature"].forEach((metric) => {
       $(`#metric-${metric}`).textContent = "—";
     });
     $("#metric-flux-percent").textContent = "of emitted flux";
@@ -419,6 +458,7 @@ function update() {
   currentDesign = design;
   currentGrid = calculateGrid(design);
   const stats = summarizeGrid(design, currentGrid);
+  const mixedTemperature = estimateMixedColorTemperature(design);
   currentSummary = stats;
   $("#export-csv").disabled = false;
   $("#export-png").disabled = false;
@@ -445,6 +485,7 @@ function update() {
   $("#metric-lumens").textContent = `${format(stats.reachedLumens)} lm`;
   $("#metric-flux-percent").textContent = `${format(stats.fluxPercent)}% of emitted flux`;
   $("#metric-efficacy").textContent = format(stats.lumensPerWatt);
+  $("#metric-mixed-temperature").textContent = mixedTemperature === null ? "—" : format(mixedTemperature, 0);
   $("#heatmap").setAttribute("aria-label", `Illuminance heat map: centre ${format(stats.center)} lux, minimum ${format(stats.minimum)} lux, maximum ${format(stats.maximum)} lux.`);
   $("#heatmap").setAttribute("aria-description", `${format(design.surface.width)} metres wide by ${format(design.surface.depth)} metres deep.`);
   renderMeasurements();
@@ -541,7 +582,7 @@ function renderPrintReport() {
   add("h2", "Design");
   add("p", `${format(currentDesign.surface.width)} m × ${format(currentDesign.surface.depth)} m surface · direct light only`);
   const lampListReport = document.createElement("ul");
-  currentDesign.lamps.forEach((lamp, index) => add("li", `${lamp.name || `Lamp ${index + 1}`} (${lamp.enabled === false ? "off" : "on"}): ${format(lamp.flux ?? currentDesign.flux)} lm, ${format(lamp.beamAngle ?? currentDesign.beamAngle)}° beam, ${format(lamp.transmission ?? currentDesign.transmission)}% transmission, ${format(lamp.power ?? currentDesign.power)} W; X ${format(lamp.x)} m, Y ${format(lamp.y)} m, height ${format(lamp.height)} m, tilt ${format(lamp.tilt)}°, direction ${format(lamp.direction)}°`, lampListReport));
+  currentDesign.lamps.forEach((lamp, index) => add("li", `${lamp.name || `Lamp ${index + 1}`} (${lamp.enabled === false ? "off" : "on"}): ${lamp.sourceType ?? "spotlight"}, ${format(lamp.flux ?? currentDesign.flux)} lm, ${format(lamp.beamAngle ?? currentDesign.beamAngle)}° beam, ${format(lamp.transmission ?? currentDesign.transmission)}% transmission, ${format(lamp.dimming ?? 100)}% dimming, ${format(lamp.colorTemperature ?? 4000)} K, ${format(lamp.power ?? currentDesign.power)} W; X ${format(lamp.x)} m, Y ${format(lamp.y)} m, height ${format(lamp.height)} m, tilt ${format(lamp.tilt)}°, direction ${format(lamp.direction)}°`, lampListReport));
   report.append(lampListReport);
   add("h2", "Estimated surface results");
   add("p", `Centre ${format(currentSummary.center)} lx · average ${format(currentSummary.average)} lx · minimum ${format(currentSummary.minimum)} lx · maximum ${format(currentSummary.maximum)} lx · uniformity ${format(currentSummary.uniformity, 2)} (minimum / average).`);
