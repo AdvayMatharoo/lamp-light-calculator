@@ -18,9 +18,19 @@ button, input, select { font: inherit; }
 button, select { cursor: pointer; }
 .topbar { height: 70px; padding: 0 max(calc((100vw - 1260px) / 2), 24px); display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); background: var(--surface); }
 .brand { display: flex; gap: 10px; align-items: center; color: var(--text); text-decoration: none; font-family: system-ui, sans-serif; font-weight: 800; letter-spacing: -.04em; }
+.topbar-actions { display: flex; align-items: center; gap: 14px; }
+.topbar-link { color: var(--text); font-size: 12px; font-weight: 650; text-decoration: none; }
+.topbar-link:hover { text-decoration: underline; }
 .brand-mark { color: #788e22; font-size: 25px; }
 .brand small { display: block; color: var(--muted); font: 500 8px ui-monospace, monospace; letter-spacing: .11em; }
 .page { max-width: 1260px; padding: 45px 24px 30px; margin: 0 auto; }
+.docs-page { max-width: 900px; }
+.docs-panel { margin: 18px 0; line-height: 1.7; }
+.docs-panel p, .docs-panel li { color: var(--muted); font-size: 14px; }
+.docs-panel h2 { margin: 0 0 10px; }
+.formula { overflow-wrap: anywhere; padding: 12px 14px; margin: 10px 0; border: 1px solid var(--line); border-radius: 5px; background: color-mix(in srgb, var(--page) 55%, var(--surface)); color: var(--text); font: 13px/1.6 ui-monospace, monospace; }
+.worked-example { border-left: 3px solid #91aa28; }
+.docs-back { display: inline-block; margin: 12px 0 3px; color: var(--text); font-size: 13px; font-weight: 700; }
 .intro { max-width: 640px; margin: 0 0 30px; }
 .eyebrow { margin: 0 0 8px; color: #748339; font: 500 10px ui-monospace, monospace; letter-spacing: .14em; }
 h1, h2, p { margin-top: 0; }
@@ -50,7 +60,6 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid #8ea82a; ou
 .remove-lamp { padding: 0; border: 0; color: #9a5850; background: transparent; font-size: 10px; }
 .field-hint { margin: 10px 0 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
 .suggestion-button { margin-top: 11px; }
-.save-controls > .button { margin-top: 7px; }
 .save-controls > label { margin-bottom: 5px; color: var(--text); }
 .save-row { display: flex; gap: 7px; }
 .save-row input { margin: 0; }
