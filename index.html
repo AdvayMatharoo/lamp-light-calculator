@@ -35,22 +35,44 @@
             <div><p class="eyebrow">YOUR SETUP</p><h2>Design inputs</h2></div>
             <span class="step">01 / 03</span>
           </div>
+          <div class="setup-tools">
+            <label>Units<select id="unit-system"><option value="m">Metres</option><option value="cm">Centimetres</option></select></label>
+            <button class="button button-outline" id="undo-change" type="button" disabled>Undo</button>
+            <button class="button button-outline" id="redo-change" type="button" disabled>Redo</button>
+          </div>
+          <label class="beginner-toggle">Beginner mode <input id="beginner-mode" type="checkbox"></label>
+          <div id="beginner-guide" class="beginner-guide" hidden>
+            <p><b>1. Plan:</b> set the room and work surface.</p>
+            <p><b>2. Place:</b> switch on and position each lamp.</p>
+            <p><b>3. Inspect:</b> read the map, compare readings, and save or share.</p>
+          </div>
           <form id="design-form" novalidate>
             <fieldset>
-              <legend>Lamp specification</legend>
+              <legend>Room size</legend>
               <div class="field-grid">
-                <label>Luminous flux <span>lm</span><input id="flux" type="number" min="1" step="1" value="800" required></label>
-                <label>Full beam angle <span>°</span><input id="beam-angle" type="number" min="1" max="170" step="1" value="120" required></label>
-                <label>Shade transmission <span>%</span><input id="transmission" type="number" min="0" max="100" step="1" value="100" required></label>
-                <label>Power per lamp <span>W</span><input id="power" type="number" min="0.1" step="0.1" value="8" required></label>
+                <label>Room width <span>m</span><input id="room-width" type="number" data-unit="m" data-min-m="0.1" min="0.1" step="any" value="4" required></label>
+                <label>Room length <span>m</span><input id="room-length" type="number" data-unit="m" data-min-m="0.1" min="0.1" step="any" value="4" required></label>
+                <label>Ceiling height <span>m</span><input id="ceiling-height" type="number" data-unit="m" data-min-m="0.2" min="0.2" step="any" value="3" required></label>
               </div>
             </fieldset>
             <fieldset>
               <legend>Illuminated surface</legend>
+              <label>Surface facing<select id="surface-orientation">
+                <option value="horizontal">Horizontal work surface</option>
+                <option value="floor">Room floor</option>
+                <option value="wall-north">North wall</option>
+                <option value="wall-east">East wall</option>
+                <option value="wall-south">South wall</option>
+                <option value="wall-west">West wall</option>
+              </select></label>
               <div class="field-grid">
-                <label>Width <span>m</span><input id="surface-width" type="number" min="0.1" step="0.1" value="1.2" required></label>
-                <label>Depth <span>m</span><input id="surface-depth" type="number" min="0.1" step="0.1" value="0.8" required></label>
+                <label>Width <span>m</span><input id="surface-width" type="number" data-unit="m" data-min-m="0.1" min="0.1" step="0.1" value="1.2" required></label>
+                <label>Depth <span>m</span><input id="surface-depth" type="number" data-unit="m" data-min-m="0.1" min="0.1" step="0.1" value="0.8" required></label>
+                <label>Centre X in room <span>m</span><input id="surface-x" type="number" data-unit="m" step="any" value="0" required></label>
+                <label>Centre Y in room <span>m</span><input id="surface-y" type="number" data-unit="m" step="any" value="0" required></label>
+                <label>Work surface height <span>m</span><input id="surface-height" type="number" data-unit="m" step="any" value="0" required></label>
               </div>
+              <p class="field-hint">Select a horizontal patch, the floor, or one of the four room walls. Walls use X/Y as along-wall and vertical offsets. Lamp positions stay inside the room; direct-only calculations have no shadows.</p>
             </fieldset>
             <fieldset>
               <legend>Task target and examples</legend>
@@ -59,8 +81,10 @@
                   <option value="">Choose an editable example</option>
                   <option value="room">General room · 800 lm · 100 lx (typical example)</option>
                   <option value="reading">Reading · 800 lm · 300 lx (typical example)</option>
+                  <option value="drawing">Drawing · 1000 lm · 500 lx (editable example)</option>
                   <option value="desk">Desk task · 1000 lm · 500 lx (typical example)</option>
                   <option value="detail">Detailed task · 1500 lm · 750 lx (typical example)</option>
+                  <option value="ambient">Ambient · 800 lm · 100 lx (editable example)</option>
                 </select>
               </label>
               <p class="field-hint">Examples only, not fixture specifications or required standards. All values remain editable.</p>
@@ -70,12 +94,24 @@
               <button class="button button-dark" id="apply-height" type="button" disabled>Apply suggested height</button>
             </fieldset>
             <fieldset>
-              <div class="legend-row"><legend>Lamp positions &amp; aim</legend><button class="text-button" id="add-lamp" type="button">＋ Add lamp</button></div>
+              <legend>Planning estimates</legend>
+              <div class="field-grid">
+                <label>Electricity price <span>/ kWh</span><input id="energy-price" type="number" min="0" step="any" placeholder="Enter your rate"></label>
+                <label>Daily operating hours <span>h</span><input id="operating-hours" type="number" min="0" max="24" step="any" placeholder="0–24"></label>
+              </div>
+              <p id="planning-estimate" class="inline-message" role="status" aria-live="polite"></p>
+              <button class="button button-outline suggestion-button" id="suggest-spacing" type="button">Estimate beam footprint</button>
+              <button class="button button-outline suggestion-button" id="suggest-count" type="button">Suggest lamp count</button>
+              <p id="layout-suggestion" class="inline-message" role="status" aria-live="polite"></p>
+            </fieldset>
+            <fieldset>
+              <div class="legend-row">              <legend>Lamp settings &amp; positions</legend><button class="text-button" id="add-lamp" type="button">＋ Add lamp</button></div>
               <div id="lamp-list" class="lamp-list"></div>
-              <p class="field-hint">Coordinates are measured from the surface centre. Tilt is from straight down; direction is clockwise from +X.</p>
+              <p class="field-hint">Each lamp has independent output and power. Coordinates are measured from the surface centre. Tilt is from straight down; direction is clockwise from +X. Only switched-on lamps contribute.</p>
             </fieldset>
           </form>
           <div class="save-controls">
+            <p id="autosave-message" class="inline-message" role="status" aria-live="polite">Current design autosaves in this browser.</p>
             <label for="design-name">Save this design</label>
             <div class="save-row"><input id="design-name" type="text" maxlength="50" placeholder="e.g. Desk study"><button class="button button-dark" id="save-design" type="button">Save</button></div>
             <p id="save-message" class="inline-message" role="status" aria-live="polite"></p>
@@ -88,16 +124,25 @@
               <div><p class="eyebrow">ILLUMINANCE MAP</p><h2>Light on the surface</h2></div>
               <span class="live-indicator"><i></i> LIVE ESTIMATE</span>
             </div>
+            <div class="map-tools">
+              <label>Colour scale<select id="heatmap-scale"><option value="auto">Automatic</option><option value="fixed">Fixed maximum</option></select></label>
+              <label>Max lux<input id="heatmap-fixed-max" type="number" min="0.1" step="any" value="1000" disabled></label>
+              <label>Zoom<input id="map-zoom" type="range" min="1" max="3" step="0.25" value="1"></label>
+              <button class="button button-outline" id="map-pan-toggle" type="button" aria-pressed="false">Pan map</button>
+              <button class="button button-outline" id="map-reset" type="button">Reset view</button>
+            </div>
             <div class="heatmap-wrap">
               <div class="map-layout">
                 <span id="axis-depth" class="map-y-axis" aria-label="Surface depth">−Y<br><b>0.8 m</b><br>+Y</span>
                 <div class="map-main">
-                  <canvas id="heatmap" width="720" height="400" role="img" tabindex="0" aria-describedby="point-readout target-summary" aria-label="Illuminance heat map of the surface"></canvas>
+                  <canvas id="heatmap" width="720" height="480" role="img" tabindex="0" aria-describedby="point-readout target-summary" aria-label="Illuminance heat map of the surface"></canvas>
                   <div class="heatmap-axis"><span id="axis-x-start">−0.6 m</span><span id="axis-width">Width 1.2 m</span><span id="axis-x-end">+0.6 m</span></div>
                 </div>
               </div>
             </div>
             <p id="point-readout" class="point-readout" role="status" aria-live="polite">Move a cursor or tap the map to inspect lux at a point.</p>
+            <div class="cross-section-panel"><strong>Centre cross-section</strong><canvas id="cross-section" width="720" height="180" role="img" aria-label="Cross-section of illuminance along the centre of the selected surface"></canvas></div>
+            <p class="field-hint">Estimate is direct light only; it includes no reflections, occlusion or shadows.</p>
             <div class="legend" aria-label="Heat map scale from low to high illuminance">
               <span>LOW</span><div class="legend-gradient"></div><span>HIGH</span><span id="legend-range"></span>
             </div>
@@ -110,6 +155,7 @@
               <div class="metric"><span>Uniformity</span><strong id="metric-uniformity">—</strong><small>min / avg</small></div>
               <div class="metric"><span>Light reaching surface</span><strong id="metric-lumens">—</strong><small id="metric-flux-percent">of emitted flux</small></div>
               <div class="metric"><span>Useful efficacy</span><strong id="metric-efficacy">—</strong><small>lm / W on surface</small></div>
+              <div class="metric"><span>Mixed colour temperature</span><strong id="metric-mixed-temperature">—</strong><small>approximate · K</small></div>
             </div>
             <p id="error-message" class="error-message" role="alert"></p>
             <div class="export-row">
@@ -117,20 +163,27 @@
               <button class="button button-outline" id="export-png" type="button">↓ Export heat map PNG</button>
             </div>
           </div>
+          <div class="panel room-plan-panel">
+            <div class="panel-heading"><div><p class="eyebrow">TOP VIEW</p><h2>Room plan</h2></div><span class="subtle-label">DRAG LAMPS</span></div>
+            <canvas id="room-plan" width="720" height="480" role="img" aria-label="Top view room plan. Drag a numbered lamp to reposition it. Use its number inputs for precise positioning."></canvas>
+            <div class="side-labels"><span>Work surface is highlighted</span><span>Number inputs remain available</span></div>
+          </div>
           <div class="panel side-panel">
-            <div class="panel-heading"><div><p class="eyebrow">GEOMETRY</p><h2>Side view</h2></div><span class="subtle-label">NOT TO SCALE</span></div>
+            <div class="panel-heading"><div><p class="eyebrow">GEOMETRY</p><h2>Work-plane side view</h2></div><span class="subtle-label">DIRECT ONLY</span></div>
             <canvas id="side-view" width="720" height="190" role="img" aria-label="Side view of lamp positions and estimated beams"></canvas>
-            <div class="side-labels"><span>Floor / work plane</span><span>Lamp · beam edge · aim</span></div>
+            <div class="side-labels"><span>Work surface · no shadows</span><span>Lamp · beam edge · aim</span></div>
           </div>
         </section>
       </div>
 
       <section class="panel saved-panel">
-        <div class="panel-heading"><div><p class="eyebrow">DESIGN LIBRARY</p><h2>Compare two designs</h2></div><span class="step">02 / 03</span></div>
-        <p class="section-copy">Saved concepts stay in this browser. Choose two to compare their surface performance side by side.</p>
+        <div class="panel-heading"><div><p class="eyebrow">DESIGN LIBRARY</p><h2>Compare designs</h2></div><span class="step">02 / 03</span></div>
+        <p class="section-copy">Saved concepts stay in this browser. Choose two to four to compare their surface performance side by side.</p>
         <div class="compare-controls">
           <label>Design A<select id="compare-a"><option value="">Choose a saved design</option></select></label>
           <label>Design B<select id="compare-b"><option value="">Choose a saved design</option></select></label>
+          <label>Design C<select id="compare-c"><option value="">Optional</option></select></label>
+          <label>Design D<select id="compare-d"><option value="">Optional</option></select></label>
           <button class="button button-dark" id="compare-designs" type="button">Compare</button>
           <label class="load-saved">Load a design<select id="load-design"><option value="">Choose a saved design</option></select></label>
         </div>
@@ -147,14 +200,17 @@
       <section class="panel tools-panel">
         <div class="panel-heading"><div><p class="eyebrow">FIELD CHECK</p><h2>Compare meter readings</h2></div></div>
         <p class="section-copy">Enter measured lux and the point coordinates from the surface centre. Percentage error is relative to the meter reading; zero readings have no defined percentage.</p>
+        <label class="calibration-toggle">Calibrate separately from these readings <input id="calibration-enabled" type="checkbox"></label>
+        <p id="calibration-message" class="inline-message" role="status" aria-live="polite">Calibration is off; estimated values remain unchanged.</p>
         <div id="measurement-list" class="measurement-list"></div>
         <button class="button button-outline" id="add-measurement" type="button">＋ Add measurement point</button>
         <div class="measurement-table-wrap">
           <table class="measurement-table">
-            <thead><tr><th>Point (X, Y)</th><th>Measured</th><th>Estimated</th><th>Absolute error</th></tr></thead>
+            <thead><tr><th>Point (X, Y)</th><th>Measured</th><th>Original estimate</th><th>Calibrated estimate</th><th>Absolute error</th></tr></thead>
             <tbody id="measurement-results"></tbody>
           </table>
         </div>
+        <canvas id="measurement-chart" width="720" height="300" role="img" aria-label="Measured versus estimated lux chart"></canvas>
         <p id="measurement-message" class="inline-message" role="status" aria-live="polite"></p>
       </section>
 

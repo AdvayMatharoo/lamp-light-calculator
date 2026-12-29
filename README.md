@@ -1,6 +1,6 @@
 # Lumen Field
 
-Lumen Field is a plain HTML, CSS and JavaScript tool for exploring how one to four idealized lamps illuminate a flat surface. It is a concept estimator, not lighting-design or compliance software.
+Lumen Field is a plain HTML, CSS and JavaScript tool for exploring how one to four idealized lamps illuminate a selected horizontal work surface, floor, or inside wall face. It is a concept estimator, not lighting-design or compliance software.
 
 ![Lumen Field calculator screenshot](./lumen-field.png)
 
@@ -16,8 +16,8 @@ Open `http://localhost:8000`. The same static files can be hosted from the repos
 
 ## How to use
 
-1. Enter the lamp flux, full beam angle, transmission and power, then set the surface width and depth.
-2. Add or edit lamp positions, heights and aim. X and Y coordinates are measured from the surface centre; tilt is from straight down.
+1. Set the room and work-surface size and position, then choose a source model and give each lamp its own name, flux, beam angle, transmission, power, dimming, colour temperature and on/off state. The mixed colour temperature is an approximate lumen-weighted average.
+2. Add or edit lamp positions, heights and aim in the number inputs or drag lamps on the room plan. X and Y coordinates are measured from the surface centre; tilt is from straight down. A tapped map point shows each lamp's lux and share.
 3. Optionally choose a labelled typical example preset. Preset values are editable and are not product specifications or required lighting levels.
 4. Enter a target illuminance to see the sampled area meeting it. Use **Suggest a height** to compare common heights, then choose whether to apply the suggestion.
 5. Move a pointer, tap, or focus the heat map and use the arrow keys to inspect a point. Add meter readings to compare measured and estimated lux.
@@ -37,12 +37,17 @@ The GitHub Actions workflow runs the same command on every push and pull request
 ## What it estimates
 
 - Centre, minimum, maximum and average lux, sampled uniformity, estimated surface lumens, transmitted-flux percentage and useful lm/W.
-- A heat map, a projected side view, target-area coverage, and point illuminance.
+- A colour-blind-conscious heat map with fixed/automatic scale, interpolated labelled target contour, lamp markers, zoom, pan and a centre cross-section.
+- Target-area coverage and point illuminance, including each active lamp's share.
 - A sampled height suggestion, meter-reading comparisons, browser-local saved designs, share links, JSON, CSV, PNG and a printable report.
+- A measured-versus-estimated scatter chart and optional simple reading-based scale calibration, with the original and calibrated values kept separate. The print report includes the current map and lamp settings.
+- Editable examples for ambient light, reading, drawing and detail work; coarse footprint/count helpers; an annual energy-cost estimate from the entered rate and hours.
+- Side-by-side comparison of two to four saved designs.
+- Centimetre/metre inputs, a three-step beginner guide, undo/redo and browser-local autosave.
 
 ## Limitations
 
-The model uses ideal point sources and a cosine-power intensity distribution. It includes direct light only: no reflections, occlusion, finite fixture size, room geometry, surface properties, daylight or measured fixture photometry. Lux maps and target coverage are sampled; the separate angular lumen estimate is also numerical and can be approximate near surface boundaries. Height suggestions use a coarse search and grid. Presets are editable examples, not standards or product claims.
+The model uses simplified source shapes and a cosine-power spotlight distribution. It includes direct light only: no reflections, furniture, occlusion, shadows, daylight or measured fixture photometry. Room faces can be selected individually; they are not a complete multi-surface lighting solution. Lux maps and target coverage are sampled; the separate angular lumen estimate is also numerical and can be approximate near surface boundaries. Height suggestions use a coarse search and grid. Presets are editable examples, not standards or product claims.
 
 Do not use this app in place of measurements, fixture-specific IES/LDT files, professional lighting analysis, or a compliance or safety calculation. See [the model guide](./how-it-works.html) for details.
 
