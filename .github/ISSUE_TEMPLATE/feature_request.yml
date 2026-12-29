@@ -1,0 +1,23 @@
+name: Feature request
+description: Suggest a small, useful improvement to Lumen Field.
+title: "[Feature]: "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: Describe the design task or user problem.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: What small change would help?
+    validations:
+      required: true
+  - type: textarea
+    id: boundaries
+    attributes:
+      label: Assumptions or limitations
+      description: Mention any data, model assumptions or accessibility needs this would affect.

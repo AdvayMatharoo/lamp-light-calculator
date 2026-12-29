@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Plain-language guide to the Lumen Field lamp light estimate, formulas, example and limitations.">
+    <title>How it works | Lumen Field</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="./styles.css">
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Lumen Field calculator">
+        <span class="brand-mark" aria-hidden="true">◉</span>
+        <span>Lumen Field <small>LIGHTING ESTIMATOR</small></span>
+      </a>
+      <nav class="topbar-actions" aria-label="Page links">
+        <a class="topbar-link" href="./">Back to calculator</a>
+      </nav>
+    </header>
+    <main class="page docs-page">
+      <section class="intro">
+        <p class="eyebrow">MODEL GUIDE</p>
+        <h1>How it works.</h1>
+        <p>The calculator estimates direct light from ideal point lamps onto a flat, horizontal surface. It is meant for exploring a concept, not specifying or certifying a real installation.</p>
+      </section>
+
+      <section class="panel docs-panel">
+        <h2>1. Turn a beam angle into a light pattern</h2>
+        <p>The full beam angle is the angle across the beam where the model's intensity has fallen to half its value in the aim direction. A cosine-power pattern describes how the lamp's intensity falls away from its aim.</p>
+        <div class="formula">m = −ln(2) / ln(cos(beam angle / 2))</div>
+        <div class="formula">I(θ) = ((m + 1) × Φ × T / (2π)) × cos(θ)<sup>m</sup></div>
+        <p><strong>Φ</strong> is the lamp's luminous flux in lumens, <strong>T</strong> is the transmission percentage as a fraction, and <strong>θ</strong> is the angle from the lamp's aim. Intensity is zero behind the lamp's forward hemisphere. The input flux is treated as the total flux for this idealized pattern.</p>
+      </section>
+
+      <section class="panel docs-panel">
+        <h2>2. Estimate illuminance at a surface point</h2>
+        <p>For a point on the horizontal work plane, the app finds the distance from the lamp and the angle where the light meets the plane. A point farther away receives less light; a beam striking at a slant spreads over more surface area.</p>
+        <div class="formula">E = I(θ) × cos(α) / r²</div>
+        <p><strong>E</strong> is illuminance in lux, <strong>r</strong> is distance in metres, and <strong>α</strong> is the angle of incidence from straight down (the surface normal). The illuminance from each lamp is added at each point.</p>
+        <div class="worked-example formula">
+          Worked example: an 800 lm lamp with a 120° beam, 100% transmission, directly above the point at 1 m. The model gives m = 1, aim-direction intensity ≈ 254.6 cd, and the point receives ≈ 254.6 lx. This is one point estimate, not the average over a room.
+        </div>
+      </section>
+
+      <section class="panel docs-panel">
+        <h2>3. Read the map and totals</h2>
+        <p>The heat map evaluates a 61 × 41 grid over the selected rectangle. Average, minimum, maximum and uniformity (minimum divided by average) come from those samples. Target coverage is the share of equal-area grid cells whose sampled lux meets the selected target; it is an approximation, especially near sharp beam edges.</p>
+        <p>Surface lumens are estimated separately from the display grid. The app samples directions in the lamp's normalized cosine-power distribution, projects downward rays onto the surface, and counts the rays that land inside it. This keeps the estimate at or below the transmitted source flux, but finite sampling can miss or over-count rays close to the surface boundary. It is an estimate, not a conservation proof for a real fixture.</p>
+        <p>The height helper checks common lamp heights from 0.3 m to 5.0 m in 0.1 m steps. It chooses the height with the highest sampled target coverage; ties prefer the higher minimum-to-average uniformity. Each candidate uses a 25 × 17 grid, so nearby heights or small coverage differences may not be resolved.</p>
+      </section>
+
+      <section class="panel docs-panel">
+        <h2>4. Compare with a meter</h2>
+        <p>For each reading, enter X and Y from the surface centre and the measured lux. The app evaluates its estimate at those same coordinates and reports the absolute percentage difference:</p>
+        <div class="formula">absolute error (%) = |estimated lux − measured lux| / measured lux × 100</div>
+        <p>A zero meter reading has no defined percentage error, so the app shows a dash. The entered values are only used in this browser; the calculator does not collect or verify measurements.</p>
+      </section>
+
+      <section class="panel docs-panel">
+        <h2>What the model leaves out</h2>
+        <ul>
+          <li>Reflections, inter-reflections, shadows, occlusion, room geometry and surface reflectance.</li>
+          <li>Fixture size, lenses, non-circular or measured intensity patterns, and IES/LDT photometric files.</li>
+          <li>Changes over time, daylight, dimming behavior, tolerances and instrument uncertainty.</li>
+          <li>Lighting standards, compliance requirements and safety decisions.</li>
+        </ul>
+        <p>Use manufacturer photometry and professional measurement or lighting software when a design decision depends on real-world performance. Presets are editable examples, not standards or product specifications.</p>
+        <a class="docs-back" href="./">← Return to the calculator</a>
+      </section>
+      <footer><span>LUMEN FIELD · MODEL GUIDE</span><span>Estimate only · no measured accuracy claim</span></footer>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,31 @@
+name: Bug report
+description: Report a reproducible app or calculation problem.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: Please share enough detail to reproduce the issue. Avoid including private information.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: List the inputs and actions that lead to the issue.
+      placeholder: Include units and lamp/surface settings.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      placeholder: For example, browser name/version and phone or desktop
+  - type: textarea
+    id: console
+    attributes:
+      label: Console message or screenshot
+      description: Include only if it helps explain the problem.

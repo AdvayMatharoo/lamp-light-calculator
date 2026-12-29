@@ -1,0 +1,244 @@
+const radians = (degrees) => (degrees * Math.PI) / 180;
+
+export function validateDesign(design) {
+  const errors = [];
+  if (!design || typeof design !== "object") return ["Design is required."];
+
+  if (!Number.isFinite(design.flux) || design.flux <= 0) errors.push("Luminous flux must be greater than 0 lm.");
+  if (!Number.isFinite(design.beamAngle) || design.beamAngle < 1 || design.beamAngle > 170) {
+    errors.push("Full beam angle must be between 1 and 170 degrees.");
+  }
+  if (!Number.isFinite(design.transmission) || design.transmission < 0 || design.transmission > 100) {
+    errors.push("Transmission must be between 0 and 100 percent.");
+  }
+  if (design.targetLux !== undefined && (!Number.isFinite(design.targetLux) || design.targetLux <= 0)) {
+    errors.push("Target illuminance must be greater than 0 lux.");
+  }
+  if (!Number.isFinite(design.power) || design.power <= 0) errors.push("Electrical power must be greater than 0 W.");
+  if (!design.surface || !Number.isFinite(design.surface.width) || design.surface.width <= 0
+    || !Number.isFinite(design.surface.depth) || design.surface.depth <= 0) {
+    errors.push("Surface width and depth must be greater than 0 m.");
+  }
+  if (!Array.isArray(design.lamps) || design.lamps.length < 1 || design.lamps.length > 4) {
+    errors.push("A design must contain between 1 and 4 lamps.");
+  } else {
+    design.lamps.forEach((lamp, index) => {
+      if (!lamp || ![lamp.x, lamp.y, lamp.height, lamp.tilt, lamp.direction].every(Number.isFinite)
+        || lamp.height <= 0 || lamp.tilt < 0 || lamp.tilt > 89) {
+        errors.push(`Lamp ${index + 1} has invalid position or aim values.`);
+      }
+    });
+  }
+  return errors;
+}
+
+export function distributionExponent(beamAngle) {
+  if (!Number.isFinite(beamAngle) || beamAngle < 1 || beamAngle > 170) {
+    throw new RangeError("Full beam angle must be between 1 and 170 degrees.");
+  }
+  const halfAngle = radians(beamAngle / 2);
+  return -Math.LN2 / Math.log(Math.cos(halfAngle));
+}
+
+function aimVector(lamp) {
+  const tilt = radians(lamp.tilt);
+  const direction = radians(lamp.direction);
+  return {
+    x: Math.sin(tilt) * Math.cos(direction),
+    y: Math.sin(tilt) * Math.sin(direction),
+    z: -Math.cos(tilt),
+  };
+}
+
+export function lampIlluminanceAtPoint(design, lamp, x, y) {
+  const dx = x - lamp.x;
+  const dy = y - lamp.y;
+  const dz = -lamp.height;
+  const distanceSquared = dx * dx + dy * dy + dz * dz;
+  const distance = Math.sqrt(distanceSquared);
+  const aim = aimVector(lamp);
+  const cosineTheta = (aim.x * dx + aim.y * dy + aim.z * dz) / distance;
+  if (cosineTheta <= 0) return 0;
+
+  const exponent = distributionExponent(design.beamAngle);
+  const intensity = ((exponent + 1) * design.flux * (design.transmission / 100)) / (2 * Math.PI)
+    * cosineTheta ** exponent;
+  return intensity * (lamp.height / distance) / distanceSquared;
+}
+
+export function illuminanceAtPoint(design, x, y) {
+  const errors = validateDesign(design);
+  if (errors.length) throw new RangeError(errors.join(" "));
+  return design.lamps.reduce((total, lamp) => total + lampIlluminanceAtPoint(design, lamp, x, y), 0);
+}
+
+export function calculateGrid(design, columns = 61, rows = 41) {
+  const errors = validateDesign(design);
+  if (errors.length) throw new RangeError(errors.join(" "));
+  if (!Number.isInteger(columns) || columns < 1 || !Number.isInteger(rows) || rows < 1) {
+    throw new RangeError("Grid dimensions must be positive integers.");
+  }
+
+  const cells = [];
+  const cellWidth = design.surface.width / columns;
+  const cellDepth = design.surface.depth / rows;
+  for (let row = 0; row < rows; row += 1) {
+    const y = -design.surface.depth / 2 + (row + 0.5) * cellDepth;
+    for (let column = 0; column < columns; column += 1) {
+      const x = -design.surface.width / 2 + (column + 0.5) * cellWidth;
+      cells.push({ x, y, lux: illuminanceAtPoint(design, x, y) });
+    }
+  }
+  return { columns, rows, cellWidth, cellDepth, cells };
+}
+
+export function integrateReceivedLumens(design, radialSamples = 128, azimuthSamples = 720) {
+  const errors = validateDesign(design);
+  if (errors.length) throw new RangeError(errors.join(" "));
+  if (!Number.isInteger(radialSamples) || radialSamples < 1
+    || !Number.isInteger(azimuthSamples) || azimuthSamples < 1) {
+    throw new RangeError("Integration sample counts must be positive integers.");
+  }
+
+  const { width, depth } = design.surface;
+  const minX = -width / 2;
+  const maxX = width / 2;
+  const minY = -depth / 2;
+  const maxY = depth / 2;
+  const exponent = distributionExponent(design.beamAngle);
+  const azimuthDirections = Array.from({ length: azimuthSamples }, (_, index) => {
+    const angle = (2 * Math.PI * (index + 0.5)) / azimuthSamples;
+    return [Math.cos(angle), Math.sin(angle)];
+  });
+  let reachedLumens = 0;
+
+  for (const lamp of design.lamps) {
+    const tilt = radians(lamp.tilt);
+    const direction = radians(lamp.direction);
+    const aim = {
+      x: Math.sin(tilt) * Math.cos(direction),
+      y: Math.sin(tilt) * Math.sin(direction),
+      z: -Math.cos(tilt),
+    };
+    const basisA = {
+      x: Math.cos(tilt) * Math.cos(direction),
+      y: Math.cos(tilt) * Math.sin(direction),
+      z: Math.sin(tilt),
+    };
+    const basisB = { x: -Math.sin(direction), y: Math.cos(direction), z: 0 };
+    let raysInside = 0;
+
+    for (let radial = 0; radial < radialSamples; radial += 1) {
+      const fluxQuantile = (radial + 0.5) / radialSamples;
+      const cosine = (1 - fluxQuantile) ** (1 / (exponent + 1));
+      const sine = Math.sqrt(1 - cosine * cosine);
+      for (const [cosAngle, sinAngle] of azimuthDirections) {
+        const rayX = aim.x * cosine + sine * (basisA.x * cosAngle + basisB.x * sinAngle);
+        const rayY = aim.y * cosine + sine * (basisA.y * cosAngle + basisB.y * sinAngle);
+        const rayZ = aim.z * cosine + sine * (basisA.z * cosAngle + basisB.z * sinAngle);
+        if (rayZ >= 0) continue;
+        const distanceToSurface = lamp.height / -rayZ;
+        const x = lamp.x + rayX * distanceToSurface;
+        const y = lamp.y + rayY * distanceToSurface;
+        if (x >= minX && x <= maxX && y >= minY && y <= maxY) raysInside += 1;
+      }
+    }
+
+    reachedLumens += design.flux * (design.transmission / 100)
+      * raysInside / (radialSamples * azimuthSamples);
+  }
+
+  return reachedLumens;
+}
+
+export function summarizeGrid(design, grid) {
+  const values = grid.cells.map((cell) => cell.lux);
+  const sum = values.reduce((total, value) => total + value, 0);
+  const minimum = Math.min(...values);
+  const maximum = Math.max(...values);
+  const average = sum / values.length;
+  const sourceLumens = design.flux * (design.transmission / 100) * design.lamps.length;
+  const reachedLumens = integrateReceivedLumens(design);
+  return {
+    center: illuminanceAtPoint(design, 0, 0),
+    minimum,
+    maximum,
+    average,
+    uniformity: average > 0 ? minimum / average : 0,
+    reachedLumens,
+    fluxPercent: sourceLumens > 0 ? (reachedLumens / sourceLumens) * 100 : 0,
+    lumensPerWatt: design.power > 0 ? reachedLumens / (design.power * design.lamps.length) : 0,
+  };
+}
+
+export function coverageStats(grid, targetLux) {
+  if (!Number.isFinite(targetLux) || targetLux < 0) {
+    throw new RangeError("Target illuminance must be 0 lux or greater.");
+  }
+  if (!grid || !Array.isArray(grid.cells) || grid.cells.length === 0) {
+    throw new RangeError("A non-empty illuminance grid is required.");
+  }
+  const cellsMeetingTarget = grid.cells.filter((cell) => cell.lux >= targetLux).length;
+  return {
+    cellsMeetingTarget,
+    totalCells: grid.cells.length,
+    coveragePercent: (cellsMeetingTarget / grid.cells.length) * 100,
+  };
+}
+
+export function suggestHeight(design, targetLux, { minHeight = 0.3, maxHeight = 5, step = 0.1 } = {}) {
+  const errors = validateDesign(design);
+  if (errors.length) throw new RangeError(errors.join(" "));
+  if (!Number.isFinite(targetLux) || targetLux <= 0) {
+    throw new RangeError("Target illuminance must be greater than 0 lux.");
+  }
+  if (!Number.isFinite(minHeight) || minHeight <= 0 || !Number.isFinite(maxHeight)
+    || maxHeight < minHeight || !Number.isFinite(step) || step <= 0) {
+    throw new RangeError("Height search range and step must be positive and ordered.");
+  }
+  const candidateCount = Math.floor((maxHeight - minHeight) / step) + 1;
+  if (candidateCount > 200) throw new RangeError("Height search is limited to 200 candidates.");
+
+  let best = null;
+  for (let index = 0; index < candidateCount; index += 1) {
+    const height = minHeight + index * step;
+    const candidate = {
+      ...design,
+      lamps: design.lamps.map((lamp) => ({ ...lamp, height })),
+    };
+    const grid = calculateGrid(candidate, 25, 17);
+    const coverage = coverageStats(grid, targetLux);
+    const values = grid.cells.map((cell) => cell.lux);
+    const average = values.reduce((total, value) => total + value, 0) / values.length;
+    const minimum = Math.min(...values);
+    const uniformity = average > 0 ? minimum / average : 0;
+    if (!best || coverage.coveragePercent > best.coveragePercent
+      || (coverage.coveragePercent === best.coveragePercent && uniformity > best.uniformity)) {
+      best = { height, coveragePercent: coverage.coveragePercent, uniformity };
+    }
+  }
+  return best;
+}
+
+export function compareMeasurements(design, measurements) {
+  const errors = validateDesign(design);
+  if (errors.length) throw new RangeError(errors.join(" "));
+  if (!Array.isArray(measurements)) throw new RangeError("Measurement readings must be an array.");
+  return measurements.map((reading, index) => {
+    if (!reading || ![reading.x, reading.y, reading.measuredLux].every(Number.isFinite)
+      || reading.measuredLux < 0) {
+      throw new RangeError(`Measurement ${index + 1} has invalid coordinates or lux.`);
+    }
+    if (Math.abs(reading.x) > design.surface.width / 2 || Math.abs(reading.y) > design.surface.depth / 2) {
+      throw new RangeError(`Measurement ${index + 1} coordinates are outside the surface.`);
+    }
+    const estimatedLux = illuminanceAtPoint(design, reading.x, reading.y);
+    return {
+      ...reading,
+      estimatedLux,
+      errorPercent: reading.measuredLux > 0
+        ? (Math.abs(estimatedLux - reading.measuredLux) / reading.measuredLux) * 100
+        : null,
+    };
+  });
+}

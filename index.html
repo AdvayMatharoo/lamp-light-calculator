@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f3f5f6">
+    <meta name="description" content="Estimate illuminance and light distribution for industrial design concepts.">
+    <title>Lumen Field | Lamp light calculator</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="./styles.css">
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Lumen Field home">
+        <span class="brand-mark" aria-hidden="true">◉</span>
+        <span>Lumen Field <small>LIGHTING ESTIMATOR</small></span>
+      </a>
+      <nav class="topbar-actions" aria-label="Page links">
+        <a class="topbar-link" href="./how-it-works.html">How it works</a>
+        <button class="button button-quiet" id="theme-toggle" type="button" aria-label="Switch to dark mode">◐ <span>Appearance</span></button>
+      </nav>
+    </header>
+
+    <main class="page">
+      <section class="intro">
+        <p class="eyebrow">INDUSTRIAL DESIGN · CONCEPT TOOL</p>
+        <h1>Shape the light.</h1>
+        <p>Explore how a lamp arrangement illuminates a surface. Adjust the setup and see an instant, idealized estimate.</p>
+      </section>
+
+      <div class="workspace">
+        <aside class="panel controls">
+          <div class="panel-heading">
+            <div><p class="eyebrow">YOUR SETUP</p><h2>Design inputs</h2></div>
+            <span class="step">01 / 03</span>
+          </div>
+          <form id="design-form" novalidate>
+            <fieldset>
+              <legend>Lamp specification</legend>
+              <div class="field-grid">
+                <label>Luminous flux <span>lm</span><input id="flux" type="number" min="1" step="1" value="800" required></label>
+                <label>Full beam angle <span>°</span><input id="beam-angle" type="number" min="1" max="170" step="1" value="120" required></label>
+                <label>Shade transmission <span>%</span><input id="transmission" type="number" min="0" max="100" step="1" value="100" required></label>
+                <label>Power per lamp <span>W</span><input id="power" type="number" min="0.1" step="0.1" value="8" required></label>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Illuminated surface</legend>
+              <div class="field-grid">
+                <label>Width <span>m</span><input id="surface-width" type="number" min="0.1" step="0.1" value="1.2" required></label>
+                <label>Depth <span>m</span><input id="surface-depth" type="number" min="0.1" step="0.1" value="0.8" required></label>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Task target and examples</legend>
+              <label>Typical example preset
+                <select id="task-preset">
+                  <option value="">Choose an editable example</option>
+                  <option value="room">General room · 800 lm · 100 lx (typical example)</option>
+                  <option value="reading">Reading · 800 lm · 300 lx (typical example)</option>
+                  <option value="desk">Desk task · 1000 lm · 500 lx (typical example)</option>
+                  <option value="detail">Detailed task · 1500 lm · 750 lx (typical example)</option>
+                </select>
+              </label>
+              <p class="field-hint">Examples only, not fixture specifications or required standards. All values remain editable.</p>
+              <label>Target illuminance <span>lux</span><input id="target-lux" type="number" min="0.1" step="any" value="300" required></label>
+              <button class="button button-outline suggestion-button" id="suggest-height" type="button">Suggest a height</button>
+              <p id="suggestion-message" class="inline-message" role="status" aria-live="polite"></p>
+              <button class="button button-dark" id="apply-height" type="button" disabled>Apply suggested height</button>
+            </fieldset>
+            <fieldset>
+              <div class="legend-row"><legend>Lamp positions &amp; aim</legend><button class="text-button" id="add-lamp" type="button">＋ Add lamp</button></div>
+              <div id="lamp-list" class="lamp-list"></div>
+              <p class="field-hint">Coordinates are measured from the surface centre. Tilt is from straight down; direction is clockwise from +X.</p>
+            </fieldset>
+          </form>
+          <div class="save-controls">
+            <label for="design-name">Save this design</label>
+            <div class="save-row"><input id="design-name" type="text" maxlength="50" placeholder="e.g. Desk study"><button class="button button-dark" id="save-design" type="button">Save</button></div>
+            <p id="save-message" class="inline-message" role="status" aria-live="polite"></p>
+          </div>
+        </aside>
+
+        <section class="results" aria-label="Calculation results">
+          <div class="panel output-panel">
+            <div class="panel-heading">
+              <div><p class="eyebrow">ILLUMINANCE MAP</p><h2>Light on the surface</h2></div>
+              <span class="live-indicator"><i></i> LIVE ESTIMATE</span>
+            </div>
+            <div class="heatmap-wrap">
+              <div class="map-layout">
+                <span id="axis-depth" class="map-y-axis" aria-label="Surface depth">−Y<br><b>0.8 m</b><br>+Y</span>
+                <div class="map-main">
+                  <canvas id="heatmap" width="720" height="400" role="img" tabindex="0" aria-describedby="point-readout target-summary" aria-label="Illuminance heat map of the surface"></canvas>
+                  <div class="heatmap-axis"><span id="axis-x-start">−0.6 m</span><span id="axis-width">Width 1.2 m</span><span id="axis-x-end">+0.6 m</span></div>
+                </div>
+              </div>
+            </div>
+            <p id="point-readout" class="point-readout" role="status" aria-live="polite">Move a cursor or tap the map to inspect lux at a point.</p>
+            <div class="legend" aria-label="Heat map scale from low to high illuminance">
+              <span>LOW</span><div class="legend-gradient"></div><span>HIGH</span><span id="legend-range"></span>
+            </div>
+            <p id="target-summary" class="target-summary" role="status" aria-live="polite">Target coverage will appear here.</p>
+            <div class="metric-grid" aria-live="polite">
+              <div class="metric metric-featured"><span>Centre</span><strong id="metric-center">—</strong><small>lux</small></div>
+              <div class="metric"><span>Maximum</span><strong id="metric-maximum">—</strong><small>lux</small></div>
+              <div class="metric"><span>Minimum</span><strong id="metric-minimum">—</strong><small>lux</small></div>
+              <div class="metric"><span>Average</span><strong id="metric-average">—</strong><small>lux</small></div>
+              <div class="metric"><span>Uniformity</span><strong id="metric-uniformity">—</strong><small>min / avg</small></div>
+              <div class="metric"><span>Light reaching surface</span><strong id="metric-lumens">—</strong><small id="metric-flux-percent">of emitted flux</small></div>
+              <div class="metric"><span>Useful efficacy</span><strong id="metric-efficacy">—</strong><small>lm / W on surface</small></div>
+            </div>
+            <p id="error-message" class="error-message" role="alert"></p>
+            <div class="export-row">
+              <button class="button button-outline" id="export-csv" type="button">↓ Export CSV</button>
+              <button class="button button-outline" id="export-png" type="button">↓ Export heat map PNG</button>
+            </div>
+          </div>
+          <div class="panel side-panel">
+            <div class="panel-heading"><div><p class="eyebrow">GEOMETRY</p><h2>Side view</h2></div><span class="subtle-label">NOT TO SCALE</span></div>
+            <canvas id="side-view" width="720" height="190" role="img" aria-label="Side view of lamp positions and estimated beams"></canvas>
+            <div class="side-labels"><span>Floor / work plane</span><span>Lamp · beam edge · aim</span></div>
+          </div>
+        </section>
+      </div>
+
+      <section class="panel saved-panel">
+        <div class="panel-heading"><div><p class="eyebrow">DESIGN LIBRARY</p><h2>Compare two designs</h2></div><span class="step">02 / 03</span></div>
+        <p class="section-copy">Saved concepts stay in this browser. Choose two to compare their surface performance side by side.</p>
+        <div class="compare-controls">
+          <label>Design A<select id="compare-a"><option value="">Choose a saved design</option></select></label>
+          <label>Design B<select id="compare-b"><option value="">Choose a saved design</option></select></label>
+          <button class="button button-dark" id="compare-designs" type="button">Compare</button>
+          <label class="load-saved">Load a design<select id="load-design"><option value="">Choose a saved design</option></select></label>
+        </div>
+        <div id="comparison" class="comparison" aria-live="polite"></div>
+        <div class="saved-actions">
+          <div>
+            <p id="delete-target" class="delete-target" role="status">Delete target: choose a design in “Load a design” above.</p>
+            <button class="text-button" id="delete-design" type="button">Delete selected design</button>
+          </div>
+          <span id="storage-message" class="inline-message" role="status"></span>
+        </div>
+      </section>
+
+      <section class="panel tools-panel">
+        <div class="panel-heading"><div><p class="eyebrow">FIELD CHECK</p><h2>Compare meter readings</h2></div></div>
+        <p class="section-copy">Enter measured lux and the point coordinates from the surface centre. Percentage error is relative to the meter reading; zero readings have no defined percentage.</p>
+        <div id="measurement-list" class="measurement-list"></div>
+        <button class="button button-outline" id="add-measurement" type="button">＋ Add measurement point</button>
+        <div class="measurement-table-wrap">
+          <table class="measurement-table">
+            <thead><tr><th>Point (X, Y)</th><th>Measured</th><th>Estimated</th><th>Absolute error</th></tr></thead>
+            <tbody id="measurement-results"></tbody>
+          </table>
+        </div>
+        <p id="measurement-message" class="inline-message" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="panel tools-panel share-panel">
+        <div class="panel-heading"><div><p class="eyebrow">PORTABLE DESIGN</p><h2>Share and export</h2></div></div>
+        <p class="section-copy">A share link stores the current design values in the URL hash. Anyone with the link can edit them; it does not save data on a server.</p>
+        <div class="share-actions">
+          <button class="button button-outline" id="create-share-link" type="button">Create share link</button>
+          <label class="share-link-label">Design link<input id="share-link" type="url" readonly placeholder="Create a link to this design"></label>
+          <button class="button button-outline" id="copy-share-link" type="button" disabled>Copy link</button>
+        </div>
+        <p id="share-message" class="inline-message" role="status" aria-live="polite"></p>
+        <div class="export-row">
+          <button class="button button-outline" id="export-json" type="button">↓ Export JSON</button>
+          <label class="button button-outline import-label" for="import-json">↑ Import JSON<input id="import-json" type="file" accept="application/json,.json"></label>
+          <button class="button button-outline" id="print-report-button" type="button">Print one-page report</button>
+        </div>
+      </section>
+
+      <section id="print-report-content" aria-label="Lighting design report"></section>
+
+      <footer><span>LUMEN FIELD · CONCEPT ESTIMATOR</span><span>Use for exploration, not specification.</span></footer>
+    </main>
+  </body>
+</html>
