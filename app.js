@@ -12,6 +12,7 @@ let currentGrid = null;
 let currentSummary = null;
 let suggestedHeight = null;
 let heatmapPoint = null;
+let draggedLampIndex = null;
 
 function createLamp(lamp = {}) {
   const index = lampList.children.length;
@@ -295,6 +296,85 @@ function drawSideView(canvas, design) {
   });
 }
 
+function drawRoomPlan(canvas, design) {
+  const { width, length } = design.room;
+  canvas.width = 720;
+  canvas.height = Math.max(240, Math.round(720 * length / width));
+  canvas.style.aspectRatio = `${width} / ${length}`;
+  const ctx = canvas.getContext("2d");
+  const pad = 28;
+  const scale = Math.min((canvas.width - pad * 2) / width, (canvas.height - pad * 2) / length);
+  const originX = canvas.width / 2;
+  const originY = canvas.height / 2;
+  const toCanvas = (x, y) => ({ x: originX + x * scale, y: originY - y * scale });
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = getComputedStyle(document.body).getPropertyValue("--surface");
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = "#738184";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(originX - width * scale / 2, originY - length * scale / 2, width * scale, length * scale);
+  ctx.fillStyle = "rgba(212, 243, 82, .22)";
+  ctx.strokeStyle = "#90a923";
+  const topLeft = toCanvas(
+    (design.surface.x ?? 0) - design.surface.width / 2,
+    (design.surface.y ?? 0) + design.surface.depth / 2,
+  );
+  ctx.fillRect(topLeft.x, topLeft.y, design.surface.width * scale, design.surface.depth * scale);
+  ctx.strokeRect(topLeft.x, topLeft.y, design.surface.width * scale, design.surface.depth * scale);
+  design.lamps.forEach((lamp, index) => {
+    const position = toCanvas((design.surface.x ?? 0) + lamp.x, (design.surface.y ?? 0) + lamp.y);
+    ctx.globalAlpha = lamp.enabled === false ? 0.35 : 1;
+    ctx.fillStyle = ["#344f79", "#9d714a", "#7d62a0", "#277ebc"][index];
+    ctx.beginPath();
+    ctx.arc(position.x, position.y, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 12px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(String(index + 1), position.x, position.y);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "#202c30";
+    ctx.font = "11px sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText(lamp.name || `Lamp ${index + 1}`, position.x + 17, position.y - 7);
+  });
+}
+
+function roomPlanPoint(event) {
+  const canvas = $("#room-plan");
+  const bounds = canvas.getBoundingClientRect();
+  const x = (event.clientX - bounds.left) * (canvas.width / bounds.width);
+  const y = (event.clientY - bounds.top) * (canvas.height / bounds.height);
+  const { width, length } = currentDesign.room;
+  const pad = 28;
+  const scale = Math.min((canvas.width - pad * 2) / width, (canvas.height - pad * 2) / length);
+  return {
+    x: (x - canvas.width / 2) / scale,
+    y: (canvas.height / 2 - y) / scale,
+    scale,
+  };
+}
+
+function moveLampFromPlan(event) {
+  if (draggedLampIndex === null || !currentDesign) return;
+  const point = roomPlanPoint(event);
+  const lamp = lampList.children[draggedLampIndex];
+  if (!lamp) return;
+  const surfaceX = Number($("#surface-x").value);
+  const surfaceY = Number($("#surface-y").value);
+  lamp.querySelector('[data-lamp="x"]').value = Math.max(
+    -currentDesign.room.width / 2 - surfaceX,
+    Math.min(currentDesign.room.width / 2 - surfaceX, point.x - surfaceX),
+  );
+  lamp.querySelector('[data-lamp="y"]').value = Math.max(
+    -currentDesign.room.length / 2 - surfaceY,
+    Math.min(currentDesign.room.length / 2 - surfaceY, point.y - surfaceY),
+  );
+  update();
+}
+
 function showError(message = "") {
   $("#error-message").textContent = message;
 }
@@ -332,6 +412,7 @@ function update() {
     $("#measurement-message").textContent = "Measurement estimates are unavailable until the design inputs are valid.";
     $("#heatmap").getContext("2d").clearRect(0, 0, $("#heatmap").width, $("#heatmap").height);
     $("#side-view").getContext("2d").clearRect(0, 0, $("#side-view").width, $("#side-view").height);
+    $("#room-plan").getContext("2d").clearRect(0, 0, $("#room-plan").width, $("#room-plan").height);
     showError(errors[0]);
     return;
   }
@@ -344,6 +425,7 @@ function update() {
   const coverage = validTarget ? coverageStats(currentGrid, targetLux) : null;
   const maximum = drawHeatmap($("#heatmap"), currentGrid, undefined, validTarget ? targetLux : undefined);
   $("#heatmap").style.aspectRatio = `${design.surface.width} / ${design.surface.depth}`;
+  drawRoomPlan($("#room-plan"), design);
   drawSideView($("#side-view"), design);
   $("#legend-range").textContent = `0 – ${format(maximum)} lux`;
   $("#axis-depth").innerHTML = `−Y<br><b>${format(design.surface.depth)} m</b><br>+Y`;
@@ -770,6 +852,26 @@ $("#add-measurement").addEventListener("click", createMeasurementRow);
 $("#measurement-list").addEventListener("input", renderMeasurements);
 $("#heatmap").addEventListener("pointermove", updatePointReadout);
 $("#heatmap").addEventListener("pointerdown", updatePointReadout);
+$("#room-plan").addEventListener("pointerdown", (event) => {
+  if (!currentDesign) return;
+  const point = roomPlanPoint(event);
+  const nearest = currentDesign.lamps
+    .map((lamp, index) => ({
+      index,
+      x: (currentDesign.surface.x ?? 0) + lamp.x,
+      y: (currentDesign.surface.y ?? 0) + lamp.y,
+    }))
+    .map((lamp) => ({ ...lamp, distance: Math.hypot(point.x - lamp.x, point.y - lamp.y) }))
+    .filter((lamp) => lamp.distance * point.scale <= 22)
+    .sort((a, b) => a.distance - b.distance)[0];
+  if (!nearest) return;
+  draggedLampIndex = nearest.index;
+  $("#room-plan").setPointerCapture(event.pointerId);
+  moveLampFromPlan(event);
+});
+$("#room-plan").addEventListener("pointermove", moveLampFromPlan);
+$("#room-plan").addEventListener("pointerup", () => { draggedLampIndex = null; });
+$("#room-plan").addEventListener("pointercancel", () => { draggedLampIndex = null; });
 $("#heatmap").addEventListener("keydown", (event) => {
   if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key) || !currentDesign) return;
   event.preventDefault();

@@ -98,6 +98,8 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid #8ea82a; ou
 .export-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
 .side-panel { padding-bottom: 12px; }
 #side-view { display: block; width: 100%; height: auto; }
+#room-plan { display: block; width: 100%; height: auto; touch-action: none; cursor: grab; }
+#room-plan:active { cursor: grabbing; }
 .side-labels { border-top: 1px solid var(--line); }
 .saved-panel { margin-top: 20px; }
 .section-copy { margin: -10px 0 17px; font-size: 12px; }
