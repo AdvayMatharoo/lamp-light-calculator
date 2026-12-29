@@ -99,6 +99,13 @@
               <div><p class="eyebrow">ILLUMINANCE MAP</p><h2>Light on the surface</h2></div>
               <span class="live-indicator"><i></i> LIVE ESTIMATE</span>
             </div>
+            <div class="map-tools">
+              <label>Colour scale<select id="heatmap-scale"><option value="auto">Automatic</option><option value="fixed">Fixed maximum</option></select></label>
+              <label>Max lux<input id="heatmap-fixed-max" type="number" min="0.1" step="any" value="1000" disabled></label>
+              <label>Zoom<input id="map-zoom" type="range" min="1" max="3" step="0.25" value="1"></label>
+              <button class="button button-outline" id="map-pan-toggle" type="button" aria-pressed="false">Pan map</button>
+              <button class="button button-outline" id="map-reset" type="button">Reset view</button>
+            </div>
             <div class="heatmap-wrap">
               <div class="map-layout">
                 <span id="axis-depth" class="map-y-axis" aria-label="Surface depth">−Y<br><b>0.8 m</b><br>+Y</span>
@@ -109,6 +116,7 @@
               </div>
             </div>
             <p id="point-readout" class="point-readout" role="status" aria-live="polite">Move a cursor or tap the map to inspect lux at a point.</p>
+            <div class="cross-section-panel"><strong>Centre cross-section</strong><canvas id="cross-section" width="720" height="180" role="img" aria-label="Cross-section of illuminance along the centre of the selected surface"></canvas></div>
             <p class="field-hint">Estimate is direct light only; it includes no reflections, occlusion or shadows.</p>
             <div class="legend" aria-label="Heat map scale from low to high illuminance">
               <span>LOW</span><div class="legend-gradient"></div><span>HIGH</span><span id="legend-range"></span>

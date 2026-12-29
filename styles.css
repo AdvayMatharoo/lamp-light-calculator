@@ -78,14 +78,21 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid #8ea82a; ou
 .inline-message { min-height: 15px; margin: 7px 0 0; color: var(--muted); font-size: 10px; }
 .results { display: grid; gap: 16px; }
 .output-panel { padding: 22px 24px 18px; }
+.map-tools { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: -7px 0 12px; }
+.map-tools label { width: 120px; }
+.map-tools input, .map-tools select { height: 34px; }
+.map-tools input[type="range"] { padding: 0; }
+.map-tools .button { min-height: 34px; }
 .heatmap-wrap { overflow: hidden; border: 1px solid var(--line); border-radius: 5px; background: #f0f3f1; }
 .map-layout { display: grid; grid-template-columns: 35px minmax(0, 1fr); align-items: stretch; }
 .map-y-axis { display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 9px 2px; color: var(--muted); font: 9px "DM Mono", monospace; text-align: center; }
 .map-y-axis b { font-size: 8px; font-weight: 500; writing-mode: vertical-rl; transform: rotate(180deg); }
 .map-main { min-width: 0; }
-#heatmap { display: block; width: 100%; height: auto; }
+#heatmap { display: block; width: 100%; height: auto; touch-action: none; }
 .heatmap-axis, .side-labels { display: flex; justify-content: space-between; padding: 6px 9px; color: var(--muted); font: 9px "DM Mono", monospace; }
 .point-readout, .target-summary { margin: 9px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.cross-section-panel { margin-top: 12px; color: var(--muted); font-size: 11px; }
+#cross-section { display: block; width: 100%; height: auto; margin-top: 5px; border: 1px solid var(--line); border-radius: 5px; }
 .target-summary { padding: 9px 11px; border-radius: 5px; background: color-mix(in srgb, var(--accent) 20%, var(--surface)); color: var(--text); font-weight: 650; }
 .legend { display: flex; align-items: center; gap: 8px; margin: 12px 0 16px; color: var(--muted); font: 9px ui-monospace, monospace; }
 .legend-gradient { flex: 1; height: 7px; border-radius: 4px; background: linear-gradient(90deg, #263e8d, #2a9bd2, #78c88b, #f3d44a, #e9693e); }

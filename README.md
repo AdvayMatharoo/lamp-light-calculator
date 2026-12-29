@@ -37,12 +37,13 @@ The GitHub Actions workflow runs the same command on every push and pull request
 ## What it estimates
 
 - Centre, minimum, maximum and average lux, sampled uniformity, estimated surface lumens, transmitted-flux percentage and useful lm/W.
-- A heat map, a projected side view, target-area coverage, and point illuminance.
+- A colour-blind-conscious heat map with fixed/automatic scale, interpolated labelled target contour, lamp markers, zoom, pan and a centre cross-section.
+- Target-area coverage and point illuminance, including each active lamp's share.
 - A sampled height suggestion, meter-reading comparisons, browser-local saved designs, share links, JSON, CSV, PNG and a printable report.
 
 ## Limitations
 
-The model uses simplified source shapes and a cosine-power spotlight distribution. It includes direct light only: no reflections, furniture, occlusion, shadows, room-surface light transport, daylight or measured fixture photometry. Room faces can be selected individually; they are not a complete multi-surface lighting solution. Lux maps and target coverage are sampled; the separate angular lumen estimate is also numerical and can be approximate near surface boundaries. Height suggestions use a coarse search and grid. Presets are editable examples, not standards or product claims.
+The model uses simplified source shapes and a cosine-power spotlight distribution. It includes direct light only: no reflections, furniture, occlusion, shadows, daylight or measured fixture photometry. Room faces can be selected individually; they are not a complete multi-surface lighting solution. Lux maps and target coverage are sampled; the separate angular lumen estimate is also numerical and can be approximate near surface boundaries. Height suggestions use a coarse search and grid. Presets are editable examples, not standards or product claims.
 
 Do not use this app in place of measurements, fixture-specific IES/LDT files, professional lighting analysis, or a compliance or safety calculation. See [the model guide](./how-it-works.html) for details.
 

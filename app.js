@@ -5,7 +5,7 @@ import {
 const $ = (selector) => document.querySelector(selector);
 const form = $("#design-form");
 const lampList = $("#lamp-list");
-const HEAT_COLORS = ["#263e8d", "#277ebc", "#42b9bd", "#9bcc70", "#f3d44a", "#e9693e"];
+const HEAT_COLORS = ["#00204c", "#143b6b", "#3b5f6c", "#6d7f65", "#a99a60", "#f3e79b"];
 const STORAGE_KEY = "lumen-field-designs";
 let currentDesign = null;
 let currentGrid = null;
@@ -13,6 +13,10 @@ let currentSummary = null;
 let suggestedHeight = null;
 let heatmapPoint = null;
 let draggedLampIndex = null;
+let heatmapZoom = 1;
+let heatmapPan = { x: 0, y: 0 };
+let heatmapPanning = false;
+let heatmapPanStart = null;
 
 function createLamp(lamp = {}) {
   const index = lampList.children.length;
@@ -227,10 +231,18 @@ function drawHeatmap(canvas, grid, scaleMaximum, targetLux) {
   });
   imageContext.putImageData(pixels, 0, 0);
   const context = canvas.getContext("2d");
-  context.imageSmoothingEnabled = true;
   context.clearRect(0, 0, canvas.width, canvas.height);
+  const interactive = canvas.id === "heatmap";
+  context.save();
+  if (interactive) {
+    context.translate(heatmapPan.x, heatmapPan.y);
+    context.scale(heatmapZoom, heatmapZoom);
+  }
+  context.imageSmoothingEnabled = true;
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
   drawTargetContour(context, grid, targetLux, canvas.width, canvas.height);
+  if (interactive) drawLampMarkers(context, currentDesign, canvas.width, canvas.height);
+  context.restore();
   return maximum;
 }
 
@@ -244,6 +256,7 @@ function drawTargetContour(context, grid, targetLux, width, height) {
     x: (column / (columns - 1)) * width,
     y: (row / (rows - 1)) * height,
   });
+  let firstCrossing = null;
   const crossing = (a, b) => {
     const fraction = Math.max(0, Math.min(1, (targetLux - a.value) / (b.value - a.value)));
     return { x: a.x + (b.x - a.x) * fraction, y: a.y + (b.y - a.y) * fraction };
@@ -262,6 +275,7 @@ function drawTargetContour(context, grid, targetLux, width, height) {
           ? crossing(corners[start], corners[end])
           : null)
         .filter(Boolean);
+      firstCrossing ??= crossed[0] ?? null;
       if (crossed.length === 2) {
         context.moveTo(crossed[0].x, crossed[0].y);
         context.lineTo(crossed[1].x, crossed[1].y);
@@ -283,7 +297,86 @@ function drawTargetContour(context, grid, targetLux, width, height) {
   context.strokeStyle = "rgba(255, 255, 255, .95)";
   context.lineWidth = 1.5;
   context.stroke();
+  if (firstCrossing) {
+    const label = `${format(targetLux)} lx`;
+    context.font = "bold 12px sans-serif";
+    context.textAlign = "left";
+    context.textBaseline = "bottom";
+    context.lineWidth = 3;
+    context.strokeStyle = "rgba(20, 28, 30, .9)";
+    context.strokeText(label, firstCrossing.x + 5, firstCrossing.y - 4);
+    context.fillStyle = "#fff";
+    context.fillText(label, firstCrossing.x + 5, firstCrossing.y - 4);
+  }
   context.restore();
+}
+
+function drawLampMarkers(context, design, width, height) {
+  if (!design) return;
+  const colors = ["#344f79", "#9d714a", "#7d62a0", "#277ebc"];
+  design.lamps.forEach((lamp, index) => {
+    const x = ((lamp.x / design.surface.width) + 0.5) * width;
+    const y = ((lamp.y / design.surface.depth) + 0.5) * height;
+    context.globalAlpha = lamp.enabled === false ? 0.45 : 1;
+    context.fillStyle = colors[index];
+    context.beginPath();
+    context.arc(x, y, 7, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = "#fff";
+    context.lineWidth = 1.5;
+    context.stroke();
+    context.fillStyle = "#fff";
+    context.font = "bold 9px sans-serif";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(String(index + 1), x, y);
+  });
+  context.globalAlpha = 1;
+}
+
+function redrawHeatmap() {
+  if (!currentDesign || !currentGrid) return;
+  const mode = $("#heatmap-scale").value;
+  const fixedMaximum = Number($("#heatmap-fixed-max").value);
+  const scaleMaximum = mode === "fixed" && Number.isFinite(fixedMaximum) && fixedMaximum > 0
+    ? fixedMaximum
+    : undefined;
+  drawHeatmap($("#heatmap"), currentGrid, scaleMaximum, Number($("#target-lux").value));
+  $("#legend-range").textContent = `0 – ${format(scaleMaximum ?? Math.max(...currentGrid.cells.map((cell) => cell.lux)))} lux`;
+}
+
+function drawCrossSection(canvas, design, grid) {
+  const ctx = canvas.getContext("2d");
+  const width = canvas.width;
+  const height = canvas.height;
+  ctx.clearRect(0, 0, width, height);
+  const row = Math.floor(grid.rows / 2);
+  const values = grid.cells.slice(row * grid.columns, (row + 1) * grid.columns).map((cell) => cell.lux);
+  const maximum = Math.max(...values, 1);
+  const pad = 28;
+  ctx.strokeStyle = "#738184";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(pad, height - pad);
+  ctx.lineTo(width - pad, height - pad);
+  ctx.lineTo(width - pad, pad);
+  ctx.stroke();
+  ctx.strokeStyle = "#3b5f6c";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  values.forEach((value, index) => {
+    const x = pad + (index / (values.length - 1)) * (width - 2 * pad);
+    const y = height - pad - (value / maximum) * (height - 2 * pad);
+    if (index === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  ctx.fillStyle = "#68777b";
+  ctx.font = "11px sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(`Lux · peak ${format(maximum)}`, pad, 16);
+  ctx.textAlign = "right";
+  ctx.fillText(`X cross-section at Y = 0 m`, width - pad, height - 6);
 }
 
 function drawSideView(canvas, design) {
@@ -470,6 +563,7 @@ function update() {
     $("#measurement-results").replaceChildren();
     $("#measurement-message").textContent = "Measurement estimates are unavailable until the design inputs are valid.";
     $("#heatmap").getContext("2d").clearRect(0, 0, $("#heatmap").width, $("#heatmap").height);
+    $("#cross-section").getContext("2d").clearRect(0, 0, $("#cross-section").width, $("#cross-section").height);
     $("#side-view").getContext("2d").clearRect(0, 0, $("#side-view").width, $("#side-view").height);
     $("#room-plan").getContext("2d").clearRect(0, 0, $("#room-plan").width, $("#room-plan").height);
     showError(errors[0]);
@@ -483,10 +577,16 @@ function update() {
   $("#export-csv").disabled = false;
   $("#export-png").disabled = false;
   const coverage = validTarget ? coverageStats(currentGrid, targetLux) : null;
-  const maximum = drawHeatmap($("#heatmap"), currentGrid, undefined, validTarget ? targetLux : undefined);
+  const scaleMode = $("#heatmap-scale").value;
+  const fixedMaximum = Number($("#heatmap-fixed-max").value);
+  const scaleMaximum = scaleMode === "fixed" && Number.isFinite(fixedMaximum) && fixedMaximum > 0
+    ? fixedMaximum
+    : undefined;
+  const maximum = drawHeatmap($("#heatmap"), currentGrid, scaleMaximum, validTarget ? targetLux : undefined);
   $("#heatmap").style.aspectRatio = `${design.surface.width} / ${design.surface.depth}`;
   drawRoomPlan($("#room-plan"), design);
   drawSideView($("#side-view"), design);
+  drawCrossSection($("#cross-section"), design, currentGrid);
   $("#legend-range").textContent = `0 – ${format(maximum)} lux`;
   $("#axis-depth").innerHTML = `−Y<br><b>${format(design.surface.depth)} m</b><br>+Y`;
   $("#axis-depth").setAttribute("aria-label", `Surface depth ${format(design.surface.depth)} metres; negative Y at top, positive Y at bottom.`);
@@ -570,8 +670,18 @@ function updatePointReadout(event) {
   if (!currentDesign) return;
   const canvas = $("#heatmap");
   const bounds = canvas.getBoundingClientRect();
-  const xRatio = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
-  const yRatio = Math.max(0, Math.min(1, (event.clientY - bounds.top) / bounds.height));
+  if (heatmapPanStart) {
+    heatmapPan = {
+      x: heatmapPanStart.panX + (event.clientX - heatmapPanStart.clientX) * (canvas.width / bounds.width),
+      y: heatmapPanStart.panY + (event.clientY - heatmapPanStart.clientY) * (canvas.height / bounds.height),
+    };
+    redrawHeatmap();
+    return;
+  }
+  const canvasX = (event.clientX - bounds.left) * (canvas.width / bounds.width);
+  const canvasY = (event.clientY - bounds.top) * (canvas.height / bounds.height);
+  const xRatio = Math.max(0, Math.min(1, (canvasX - heatmapPan.x) / (canvas.width * heatmapZoom)));
+  const yRatio = Math.max(0, Math.min(1, (canvasY - heatmapPan.y) / (canvas.height * heatmapZoom)));
   const x = -currentDesign.surface.width / 2 + xRatio * currentDesign.surface.width;
   const y = -currentDesign.surface.depth / 2 + yRatio * currentDesign.surface.depth;
   heatmapPoint = { x, y };
@@ -939,7 +1049,42 @@ $("#print-report-button").addEventListener("click", () => {
 $("#add-measurement").addEventListener("click", createMeasurementRow);
 $("#measurement-list").addEventListener("input", renderMeasurements);
 $("#heatmap").addEventListener("pointermove", updatePointReadout);
-$("#heatmap").addEventListener("pointerdown", updatePointReadout);
+$("#heatmap").addEventListener("pointerdown", (event) => {
+  if (heatmapPanning) {
+    const canvas = $("#heatmap");
+    canvas.setPointerCapture(event.pointerId);
+    heatmapPanStart = {
+      clientX: event.clientX,
+      clientY: event.clientY,
+      panX: heatmapPan.x,
+      panY: heatmapPan.y,
+    };
+  } else {
+    updatePointReadout(event);
+  }
+});
+$("#heatmap").addEventListener("pointerup", () => { heatmapPanStart = null; });
+$("#heatmap").addEventListener("pointercancel", () => { heatmapPanStart = null; });
+$("#heatmap-scale").addEventListener("change", () => {
+  $("#heatmap-fixed-max").disabled = $("#heatmap-scale").value !== "fixed";
+  redrawHeatmap();
+});
+$("#heatmap-fixed-max").addEventListener("input", redrawHeatmap);
+$("#map-zoom").addEventListener("input", (event) => {
+  heatmapZoom = Number(event.target.value);
+  redrawHeatmap();
+});
+$("#map-pan-toggle").addEventListener("click", (event) => {
+  heatmapPanning = !heatmapPanning;
+  event.currentTarget.setAttribute("aria-pressed", String(heatmapPanning));
+  event.currentTarget.textContent = heatmapPanning ? "Pan mode on" : "Pan map";
+});
+$("#map-reset").addEventListener("click", () => {
+  heatmapZoom = 1;
+  heatmapPan = { x: 0, y: 0 };
+  $("#map-zoom").value = 1;
+  redrawHeatmap();
+});
 $("#room-plan").addEventListener("pointerdown", (event) => {
   if (!currentDesign) return;
   const point = roomPlanPoint(event);
