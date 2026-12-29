@@ -1,0 +1,110 @@
+const radians = (degrees) => (degrees * Math.PI) / 180;
+
+export function validateDesign(design) {
+  const errors = [];
+  if (!design || typeof design !== "object") return ["Design is required."];
+
+  if (!Number.isFinite(design.flux) || design.flux <= 0) errors.push("Luminous flux must be greater than 0 lm.");
+  if (!Number.isFinite(design.beamAngle) || design.beamAngle < 1 || design.beamAngle > 170) {
+    errors.push("Full beam angle must be between 1 and 170 degrees.");
+  }
+  if (!Number.isFinite(design.transmission) || design.transmission < 0 || design.transmission > 100) {
+    errors.push("Transmission must be between 0 and 100 percent.");
+  }
+  if (!Number.isFinite(design.power) || design.power <= 0) errors.push("Electrical power must be greater than 0 W.");
+  if (!design.surface || !Number.isFinite(design.surface.width) || design.surface.width <= 0
+    || !Number.isFinite(design.surface.depth) || design.surface.depth <= 0) {
+    errors.push("Surface width and depth must be greater than 0 m.");
+  }
+  if (!Array.isArray(design.lamps) || design.lamps.length < 1 || design.lamps.length > 4) {
+    errors.push("A design must contain between 1 and 4 lamps.");
+  } else {
+    design.lamps.forEach((lamp, index) => {
+      if (!lamp || ![lamp.x, lamp.y, lamp.height, lamp.tilt, lamp.direction].every(Number.isFinite)
+        || lamp.height <= 0 || lamp.tilt < 0 || lamp.tilt > 89) {
+        errors.push(`Lamp ${index + 1} has invalid position or aim values.`);
+      }
+    });
+  }
+  return errors;
+}
+
+export function distributionExponent(beamAngle) {
+  if (!Number.isFinite(beamAngle) || beamAngle < 1 || beamAngle > 170) {
+    throw new RangeError("Full beam angle must be between 1 and 170 degrees.");
+  }
+  const halfAngle = radians(beamAngle / 2);
+  return -Math.LN2 / Math.log(Math.cos(halfAngle));
+}
+
+function aimVector(lamp) {
+  const tilt = radians(lamp.tilt);
+  const direction = radians(lamp.direction);
+  return {
+    x: Math.sin(tilt) * Math.cos(direction),
+    y: Math.sin(tilt) * Math.sin(direction),
+    z: -Math.cos(tilt),
+  };
+}
+
+export function lampIlluminanceAtPoint(design, lamp, x, y) {
+  const dx = x - lamp.x;
+  const dy = y - lamp.y;
+  const dz = -lamp.height;
+  const distanceSquared = dx * dx + dy * dy + dz * dz;
+  const distance = Math.sqrt(distanceSquared);
+  const aim = aimVector(lamp);
+  const cosineTheta = (aim.x * dx + aim.y * dy + aim.z * dz) / distance;
+  if (cosineTheta <= 0) return 0;
+
+  const exponent = distributionExponent(design.beamAngle);
+  const intensity = ((exponent + 1) * design.flux * (design.transmission / 100)) / (2 * Math.PI)
+    * cosineTheta ** exponent;
+  return intensity * (lamp.height / distance) / distanceSquared;
+}
+
+export function illuminanceAtPoint(design, x, y) {
+  const errors = validateDesign(design);
+  if (errors.length) throw new RangeError(errors.join(" "));
+  return design.lamps.reduce((total, lamp) => total + lampIlluminanceAtPoint(design, lamp, x, y), 0);
+}
+
+export function calculateGrid(design, columns = 61, rows = 41) {
+  const errors = validateDesign(design);
+  if (errors.length) throw new RangeError(errors.join(" "));
+  if (!Number.isInteger(columns) || columns < 1 || !Number.isInteger(rows) || rows < 1) {
+    throw new RangeError("Grid dimensions must be positive integers.");
+  }
+
+  const cells = [];
+  const cellWidth = design.surface.width / columns;
+  const cellDepth = design.surface.depth / rows;
+  for (let row = 0; row < rows; row += 1) {
+    const y = -design.surface.depth / 2 + (row + 0.5) * cellDepth;
+    for (let column = 0; column < columns; column += 1) {
+      const x = -design.surface.width / 2 + (column + 0.5) * cellWidth;
+      cells.push({ x, y, lux: illuminanceAtPoint(design, x, y) });
+    }
+  }
+  return { columns, rows, cellWidth, cellDepth, cells };
+}
+
+export function summarizeGrid(design, grid) {
+  const values = grid.cells.map((cell) => cell.lux);
+  const sum = values.reduce((total, value) => total + value, 0);
+  const minimum = Math.min(...values);
+  const maximum = Math.max(...values);
+  const average = sum / values.length;
+  const reachedLumens = sum * grid.cellWidth * grid.cellDepth;
+  const sourceLumens = design.flux * (design.transmission / 100) * design.lamps.length;
+  return {
+    center: illuminanceAtPoint(design, 0, 0),
+    minimum,
+    maximum,
+    average,
+    uniformity: average > 0 ? minimum / average : 0,
+    reachedLumens,
+    fluxPercent: sourceLumens > 0 ? (reachedLumens / sourceLumens) * 100 : 0,
+    lumensPerWatt: design.power > 0 ? reachedLumens / (design.power * design.lamps.length) : 0,
+  };
+}

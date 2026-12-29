@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f3f5f6">
+    <meta name="description" content="Estimate illuminance and light distribution for industrial design concepts.">
+    <title>Lumen Field | Lamp light calculator</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="./styles.css">
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Lumen Field home">
+        <span class="brand-mark" aria-hidden="true">◉</span>
+        <span>Lumen Field <small>LIGHTING ESTIMATOR</small></span>
+      </a>
+      <button class="button button-quiet" id="theme-toggle" type="button" aria-label="Switch to dark mode">◐ <span>Appearance</span></button>
+    </header>
+
+    <main class="page">
+      <section class="intro">
+        <p class="eyebrow">INDUSTRIAL DESIGN · CONCEPT TOOL</p>
+        <h1>Shape the light.</h1>
+        <p>Explore how a lamp arrangement illuminates a surface. Adjust the setup and see an instant, idealized estimate.</p>
+      </section>
+
+      <div class="workspace">
+        <aside class="panel controls">
+          <div class="panel-heading">
+            <div><p class="eyebrow">YOUR SETUP</p><h2>Design inputs</h2></div>
+            <span class="step">01 / 03</span>
+          </div>
+          <form id="design-form" novalidate>
+            <fieldset>
+              <legend>Lamp specification</legend>
+              <div class="field-grid">
+                <label>Luminous flux <span>lm</span><input id="flux" type="number" min="1" step="1" value="800" required></label>
+                <label>Full beam angle <span>°</span><input id="beam-angle" type="number" min="1" max="170" step="1" value="120" required></label>
+                <label>Shade transmission <span>%</span><input id="transmission" type="number" min="0" max="100" step="1" value="100" required></label>
+                <label>Power per lamp <span>W</span><input id="power" type="number" min="0.1" step="0.1" value="8" required></label>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Illuminated surface</legend>
+              <div class="field-grid">
+                <label>Width <span>m</span><input id="surface-width" type="number" min="0.1" step="0.1" value="1.2" required></label>
+                <label>Depth <span>m</span><input id="surface-depth" type="number" min="0.1" step="0.1" value="0.8" required></label>
+              </div>
+            </fieldset>
+            <fieldset>
+              <div class="legend-row"><legend>Lamp positions &amp; aim</legend><button class="text-button" id="add-lamp" type="button">＋ Add lamp</button></div>
+              <div id="lamp-list" class="lamp-list"></div>
+              <p class="field-hint">Coordinates are measured from the surface centre. Tilt is from straight down; direction is clockwise from +X.</p>
+            </fieldset>
+          </form>
+          <div class="save-controls">
+            <label for="design-name">Save this design</label>
+            <div class="save-row"><input id="design-name" type="text" maxlength="50" placeholder="e.g. Desk study"><button class="button button-dark" id="save-design" type="button">Save</button></div>
+            <p id="save-message" class="inline-message" role="status" aria-live="polite"></p>
+          </div>
+        </aside>
+
+        <section class="results" aria-label="Calculation results">
+          <div class="panel output-panel">
+            <div class="panel-heading">
+              <div><p class="eyebrow">ILLUMINANCE MAP</p><h2>Light on the surface</h2></div>
+              <span class="live-indicator"><i></i> LIVE ESTIMATE</span>
+            </div>
+            <div class="heatmap-wrap">
+              <canvas id="heatmap" width="720" height="400" role="img" aria-label="Illuminance heat map of the surface"></canvas>
+              <div class="heatmap-axis"><span>−X</span><span>Surface width</span><span>+X</span></div>
+            </div>
+            <div class="legend" aria-label="Heat map scale from low to high illuminance">
+              <span>LOW</span><div class="legend-gradient"></div><span>HIGH</span><span id="legend-range"></span>
+            </div>
+            <div class="metric-grid" aria-live="polite">
+              <div class="metric metric-featured"><span>Centre</span><strong id="metric-center">—</strong><small>lux</small></div>
+              <div class="metric"><span>Maximum</span><strong id="metric-maximum">—</strong><small>lux</small></div>
+              <div class="metric"><span>Minimum</span><strong id="metric-minimum">—</strong><small>lux</small></div>
+              <div class="metric"><span>Average</span><strong id="metric-average">—</strong><small>lux</small></div>
+              <div class="metric"><span>Uniformity</span><strong id="metric-uniformity">—</strong><small>min / avg</small></div>
+              <div class="metric"><span>Light reaching surface</span><strong id="metric-lumens">—</strong><small id="metric-flux-percent">of emitted flux</small></div>
+              <div class="metric"><span>Useful efficacy</span><strong id="metric-efficacy">—</strong><small>lm / W on surface</small></div>
+            </div>
+            <p id="error-message" class="error-message" role="alert"></p>
+            <div class="export-row">
+              <button class="button button-outline" id="export-csv" type="button">↓ Export CSV</button>
+              <button class="button button-outline" id="export-png" type="button">↓ Export heat map PNG</button>
+            </div>
+          </div>
+          <div class="panel side-panel">
+            <div class="panel-heading"><div><p class="eyebrow">GEOMETRY</p><h2>Side view</h2></div><span class="subtle-label">NOT TO SCALE</span></div>
+            <canvas id="side-view" width="720" height="190" role="img" aria-label="Side view of lamp positions and estimated beams"></canvas>
+            <div class="side-labels"><span>Floor / work plane</span><span>Lamp · beam edge · aim</span></div>
+          </div>
+        </section>
+      </div>
+
+      <section class="panel saved-panel">
+        <div class="panel-heading"><div><p class="eyebrow">DESIGN LIBRARY</p><h2>Compare two designs</h2></div><span class="step">02 / 03</span></div>
+        <p class="section-copy">Saved concepts stay in this browser. Choose two to compare their surface performance side by side.</p>
+        <div class="compare-controls">
+          <label>Design A<select id="compare-a"><option value="">Choose a saved design</option></select></label>
+          <label>Design B<select id="compare-b"><option value="">Choose a saved design</option></select></label>
+          <button class="button button-dark" id="compare-designs" type="button">Compare</button>
+          <label class="load-saved">Load a design<select id="load-design"><option value="">Choose a saved design</option></select></label>
+        </div>
+        <div id="comparison" class="comparison" aria-live="polite"></div>
+        <div class="saved-actions"><button class="text-button" id="delete-design" type="button">Delete selected saved design</button><span id="storage-message" class="inline-message" role="status"></span></div>
+      </section>
+
+      <footer><span>LUMEN FIELD · CONCEPT ESTIMATOR</span><span>Use for exploration, not specification.</span></footer>
+    </main>
+  </body>
+</html>
