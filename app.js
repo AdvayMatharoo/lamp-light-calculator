@@ -117,7 +117,60 @@ function drawHeatmap(canvas, grid, scaleMaximum, targetLux) {
   context.imageSmoothingEnabled = true;
   context.clearRect(0, 0, canvas.width, canvas.height);
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  drawTargetContour(context, grid, targetLux, canvas.width, canvas.height);
   return maximum;
+}
+
+function drawTargetContour(context, grid, targetLux, width, height) {
+  if (!Number.isFinite(targetLux) || targetLux <= 0) return;
+  const { columns, rows, cells } = grid;
+  const edges = [
+    [0, 1], [1, 2], [3, 2], [0, 3],
+  ];
+  const point = (column, row) => ({
+    x: (column / (columns - 1)) * width,
+    y: (row / (rows - 1)) * height,
+  });
+  const crossing = (a, b) => {
+    const fraction = Math.max(0, Math.min(1, (targetLux - a.value) / (b.value - a.value)));
+    return { x: a.x + (b.x - a.x) * fraction, y: a.y + (b.y - a.y) * fraction };
+  };
+  context.save();
+  context.beginPath();
+  for (let row = 0; row < rows - 1; row += 1) {
+    for (let column = 0; column < columns - 1; column += 1) {
+      const topLeft = { ...point(column, row), value: cells[row * columns + column].lux };
+      const topRight = { ...point(column + 1, row), value: cells[row * columns + column + 1].lux };
+      const bottomLeft = { ...point(column, row + 1), value: cells[(row + 1) * columns + column].lux };
+      const bottomRight = { ...point(column + 1, row + 1), value: cells[(row + 1) * columns + column + 1].lux };
+      const corners = [topLeft, topRight, bottomRight, bottomLeft];
+      const crossed = edges
+        .map(([start, end]) => corners[start].value < targetLux !== (corners[end].value < targetLux)
+          ? crossing(corners[start], corners[end])
+          : null)
+        .filter(Boolean);
+      if (crossed.length === 2) {
+        context.moveTo(crossed[0].x, crossed[0].y);
+        context.lineTo(crossed[1].x, crossed[1].y);
+      } else if (crossed.length === 4) {
+        const centerAbove = corners.reduce((sum, corner) => sum + corner.value, 0) / 4 >= targetLux;
+        const pairings = centerAbove
+          ? [[0, 1], [2, 3]]
+          : [[0, 3], [1, 2]];
+        pairings.forEach(([a, b]) => {
+          context.moveTo(crossed[a].x, crossed[a].y);
+          context.lineTo(crossed[b].x, crossed[b].y);
+        });
+      }
+    }
+  }
+  context.strokeStyle = "rgba(25, 34, 38, .85)";
+  context.lineWidth = 3;
+  context.stroke();
+  context.strokeStyle = "rgba(255, 255, 255, .95)";
+  context.lineWidth = 1.5;
+  context.stroke();
+  context.restore();
 }
 
 function drawSideView(canvas, design) {
@@ -227,7 +280,7 @@ function update() {
   $("#axis-width").textContent = `Width ${format(design.surface.width)} m`;
   $("#axis-x-end").textContent = `+${format(design.surface.width / 2)} m`;
   $("#target-summary").textContent = coverage
-    ? `${coverage.coveragePercent.toFixed(1)}% of sampled surface area meets the ${format(targetLux)} lx target (${coverage.cellsMeetingTarget} of ${coverage.totalCells} cells). White cell outlines mark areas meeting target.`
+    ? `${coverage.coveragePercent.toFixed(1)}% of sampled surface area meets the ${format(targetLux)} lx target (${coverage.cellsMeetingTarget} of ${coverage.totalCells} cells). The contour marks the target boundary.`
     : "Enter a target above 0 lux to show target coverage.";
   $("#point-readout").textContent = "Move a cursor or tap the map to inspect lux at a point.";
   $("#metric-center").textContent = format(stats.center);
