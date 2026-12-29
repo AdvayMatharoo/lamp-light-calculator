@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateGrid, compareMeasurements, coverageStats, distributionExponent, estimateAnnualEnergyCost, estimateMixedColorTemperature, illuminanceAtPoint, integrateReceivedLumens, lampContributionsAtPoint, lampIlluminanceAtPoint, suggestHeight, suggestLampCount, suggestLampSpacing, summarizeGrid, validateDesign } from "../math.js";
+import { calculateGrid, calibrateMeasurements, compareMeasurements, coverageStats, distributionExponent, estimateAnnualEnergyCost, estimateMixedColorTemperature, illuminanceAtPoint, integrateReceivedLumens, lampContributionsAtPoint, lampIlluminanceAtPoint, suggestHeight, suggestLampCount, suggestLampSpacing, summarizeGrid, validateDesign } from "../math.js";
 
 const baseDesign = {
   flux: 800,
@@ -229,4 +229,17 @@ test("meter readings include estimated lux and percentage error", () => {
   assert.throws(() => compareMeasurements(baseDesign, [{ x: 0, y: 0, measuredLux: -1 }]), /invalid/);
   assert.throws(() => compareMeasurements(baseDesign, [{ x: 1, y: 0, measuredLux: 100 }]), /outside the surface/);
   assert.throws(() => compareMeasurements({ ...baseDesign, surface: null }, []), /Surface width and depth/);
+});
+
+test("optional reading calibration shows original estimates and a separate fitted scale", () => {
+  const result = calibrateMeasurements(baseDesign, [
+    { x: 0, y: 0, measuredLux: 500 },
+    { x: 0.2, y: 0, measuredLux: 0 },
+  ]);
+  assert.ok(result.factor > 1.9 && result.factor < 2.1);
+  assert.equal(result.readings[0].originalLux, result.readings[0].estimatedLux);
+  assert.ok(Math.abs(result.readings[0].calibratedLux - 500) < 1e-10);
+  assert.ok(Math.abs(result.readings[1].calibratedLux - result.readings[1].originalLux * result.factor) < 1e-10);
+  const noScale = calibrateMeasurements(baseDesign, [{ x: 0, y: 0, measuredLux: 0 }]);
+  assert.equal(noScale.factor, null);
 });

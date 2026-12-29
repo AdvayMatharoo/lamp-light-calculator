@@ -40,6 +40,7 @@ The GitHub Actions workflow runs the same command on every push and pull request
 - A colour-blind-conscious heat map with fixed/automatic scale, interpolated labelled target contour, lamp markers, zoom, pan and a centre cross-section.
 - Target-area coverage and point illuminance, including each active lamp's share.
 - A sampled height suggestion, meter-reading comparisons, browser-local saved designs, share links, JSON, CSV, PNG and a printable report.
+- A measured-versus-estimated scatter chart and optional simple reading-based scale calibration, with the original and calibrated values kept separate. The print report includes the current map and lamp settings.
 - Editable examples for ambient light, reading, drawing and detail work; coarse footprint/count helpers; an annual energy-cost estimate from the entered rate and hours.
 - Side-by-side comparison of two to four saved designs.
 - Centimetre/metre inputs, a three-step beginner guide, undo/redo and browser-local autosave.

@@ -200,14 +200,17 @@
       <section class="panel tools-panel">
         <div class="panel-heading"><div><p class="eyebrow">FIELD CHECK</p><h2>Compare meter readings</h2></div></div>
         <p class="section-copy">Enter measured lux and the point coordinates from the surface centre. Percentage error is relative to the meter reading; zero readings have no defined percentage.</p>
+        <label class="calibration-toggle">Calibrate separately from these readings <input id="calibration-enabled" type="checkbox"></label>
+        <p id="calibration-message" class="inline-message" role="status" aria-live="polite">Calibration is off; estimated values remain unchanged.</p>
         <div id="measurement-list" class="measurement-list"></div>
         <button class="button button-outline" id="add-measurement" type="button">＋ Add measurement point</button>
         <div class="measurement-table-wrap">
           <table class="measurement-table">
-            <thead><tr><th>Point (X, Y)</th><th>Measured</th><th>Estimated</th><th>Absolute error</th></tr></thead>
+            <thead><tr><th>Point (X, Y)</th><th>Measured</th><th>Original estimate</th><th>Calibrated estimate</th><th>Absolute error</th></tr></thead>
             <tbody id="measurement-results"></tbody>
           </table>
         </div>
+        <canvas id="measurement-chart" width="720" height="300" role="img" aria-label="Measured versus estimated lux chart"></canvas>
         <p id="measurement-message" class="inline-message" role="status" aria-live="polite"></p>
       </section>
 

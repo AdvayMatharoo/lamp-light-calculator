@@ -491,3 +491,19 @@ export function compareMeasurements(design, measurements) {
     };
   });
 }
+
+export function calibrateMeasurements(design, measurements) {
+  const comparisons = compareMeasurements(design, measurements);
+  const usable = comparisons.filter((reading) => reading.measuredLux > 0 && reading.estimatedLux > 0);
+  const factor = usable.length
+    ? usable.reduce((sum, reading) => sum + reading.measuredLux / reading.estimatedLux, 0) / usable.length
+    : null;
+  return {
+    factor,
+    readings: comparisons.map((reading) => ({
+      ...reading,
+      originalLux: reading.estimatedLux,
+      calibratedLux: factor === null ? null : reading.estimatedLux * factor,
+    })),
+  };
+}

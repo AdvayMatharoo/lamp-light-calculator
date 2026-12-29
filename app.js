@@ -1,5 +1,5 @@
 import {
-  calculateGrid, compareMeasurements, coverageStats, estimateAnnualEnergyCost, estimateMixedColorTemperature, illuminanceAtPoint, lampContributionsAtPoint, summarizeGrid, suggestHeight, suggestLampCount, suggestLampSpacing, validateDesign,
+  calculateGrid, calibrateMeasurements, coverageStats, estimateAnnualEnergyCost, estimateMixedColorTemperature, illuminanceAtPoint, lampContributionsAtPoint, summarizeGrid, suggestHeight, suggestLampCount, suggestLampSpacing, validateDesign,
 } from "./math.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -709,6 +709,8 @@ function renderMeasurements() {
   const resultBody = $("#measurement-results");
   resultBody.replaceChildren();
   $("#measurement-message").textContent = "";
+  $("#calibration-message").textContent = "";
+  $("#measurement-chart").getContext("2d").clearRect(0, 0, $("#measurement-chart").width, $("#measurement-chart").height);
   if (!currentDesign) return;
   const rows = [...$("#measurement-list").children];
   const completed = rows.filter((row) => row.querySelector('[data-reading="measuredLux"]').value.trim() !== "");
@@ -726,12 +728,20 @@ function renderMeasurements() {
     readings.push({ x: readMetres(xInput), y: readMetres(yInput), measuredLux: Number(inputs.measuredLux) });
   }
   try {
-    compareMeasurements(currentDesign, readings).forEach((reading) => {
+    const calibration = calibrateMeasurements(currentDesign, readings);
+    const calibrationEnabled = $("#calibration-enabled").checked;
+    $("#calibration-message").textContent = !calibrationEnabled
+      ? "Calibration is off; estimated values remain unchanged."
+      : (calibration.factor === null
+        ? "Calibration needs at least one nonzero meter reading and estimate."
+        : `Approximate reading-based scale factor: ${format(calibration.factor, 3)}. Original estimates remain visible; calibrated values are a separate comparison.`);
+    calibration.readings.forEach((reading) => {
       const resultRow = document.createElement("tr");
       [
         `(${format(reading.x)}, ${format(reading.y)}) m`,
         `${format(reading.measuredLux)} lx`,
-        `${format(reading.estimatedLux)} lx`,
+        `${format(reading.originalLux)} lx`,
+        calibrationEnabled && reading.calibratedLux !== null ? `${format(reading.calibratedLux)} lx` : "—",
         reading.errorPercent === null ? "— (zero meter reading)" : `${format(reading.errorPercent)}%`,
       ].forEach((value) => {
         const cell = document.createElement("td");
@@ -740,8 +750,58 @@ function renderMeasurements() {
       });
       resultBody.append(resultRow);
     });
+    drawMeasurementChart($("#measurement-chart"), calibration.readings, calibrationEnabled);
   } catch (error) {
     $("#measurement-message").textContent = `Could not compare readings: ${error.message}`;
+  }
+}
+
+function drawMeasurementChart(canvas, readings, calibrationEnabled) {
+  const ctx = canvas.getContext("2d");
+  canvas.width = 720;
+  canvas.height = 300;
+  const pad = 42;
+  const maximum = Math.max(1, ...readings.flatMap((reading) => [
+    reading.measuredLux, reading.originalLux, ...(calibrationEnabled && reading.calibratedLux !== null ? [reading.calibratedLux] : []),
+  ]));
+  const scaleX = (canvas.width - 2 * pad) / maximum;
+  const scaleY = (canvas.height - 2 * pad) / maximum;
+  const plotBottom = canvas.height - pad;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = "#738184";
+  ctx.beginPath();
+  ctx.moveTo(pad, pad);
+  ctx.lineTo(pad, plotBottom);
+  ctx.lineTo(canvas.width - pad, plotBottom);
+  ctx.stroke();
+  ctx.strokeStyle = "#97a1a1";
+  ctx.setLineDash([5, 4]);
+  ctx.beginPath();
+  ctx.moveTo(pad, plotBottom);
+  ctx.lineTo(canvas.width - pad, pad);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  readings.forEach((reading) => {
+    const drawPoint = (value, color) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(pad + reading.measuredLux * scaleX, plotBottom - value * scaleY, 5, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    drawPoint(reading.originalLux, "#143b6b");
+    if (calibrationEnabled && reading.calibratedLux !== null) drawPoint(reading.calibratedLux, "#a85d21");
+  });
+  ctx.fillStyle = "#68777b";
+  ctx.font = "12px sans-serif";
+  ctx.fillText("Estimated lux", 8, 18);
+  ctx.textAlign = "right";
+  ctx.fillText("Meter lux", canvas.width - pad, canvas.height - 8);
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#143b6b";
+  ctx.fillText("Original", pad + 8, 18);
+  if (calibrationEnabled) {
+    ctx.fillStyle = "#a85d21";
+    ctx.fillText("Calibrated", pad + 78, 18);
   }
 }
 
@@ -790,6 +850,10 @@ function renderPrintReport() {
   add("p", `Created from current app inputs · ${new Date().toLocaleDateString()}`);
   add("h2", "Design");
   add("p", `${format(currentDesign.surface.width)} m × ${format(currentDesign.surface.depth)} m surface · direct light only`);
+  const mapImage = document.createElement("img");
+  mapImage.src = $("#heatmap").toDataURL("image/png");
+  mapImage.alt = "Current illuminance heat map with target contour and lamp markers";
+  report.append(mapImage);
   const lampListReport = document.createElement("ul");
   currentDesign.lamps.forEach((lamp, index) => add("li", `${lamp.name || `Lamp ${index + 1}`} (${lamp.enabled === false ? "off" : "on"}): ${lamp.sourceType ?? "spotlight"}, ${format(lamp.flux ?? currentDesign.flux)} lm, ${format(lamp.beamAngle ?? currentDesign.beamAngle)}° beam, ${format(lamp.transmission ?? currentDesign.transmission)}% transmission, ${format(lamp.dimming ?? 100)}% dimming, ${format(lamp.colorTemperature ?? 4000)} K, ${format(lamp.power ?? currentDesign.power)} W; X ${format(lamp.x)} m, Y ${format(lamp.y)} m, height ${format(lamp.height)} m, tilt ${format(lamp.tilt)}°, direction ${format(lamp.direction)}°`, lampListReport));
   report.append(lampListReport);
@@ -1157,6 +1221,7 @@ $("#print-report-button").addEventListener("click", () => {
 });
 $("#add-measurement").addEventListener("click", createMeasurementRow);
 $("#measurement-list").addEventListener("input", renderMeasurements);
+$("#calibration-enabled").addEventListener("change", renderMeasurements);
 $("#heatmap").addEventListener("pointermove", updatePointReadout);
 $("#heatmap").addEventListener("pointerdown", (event) => {
   if (heatmapPanning) {
