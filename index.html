@@ -108,7 +108,13 @@
           <label class="load-saved">Load a design<select id="load-design"><option value="">Choose a saved design</option></select></label>
         </div>
         <div id="comparison" class="comparison" aria-live="polite"></div>
-        <div class="saved-actions"><button class="text-button" id="delete-design" type="button">Delete selected saved design</button><span id="storage-message" class="inline-message" role="status"></span></div>
+        <div class="saved-actions">
+          <div>
+            <p id="delete-target" class="delete-target" role="status">Delete target: choose a design in “Load a design” above.</p>
+            <button class="text-button" id="delete-design" type="button">Delete selected design</button>
+          </div>
+          <span id="storage-message" class="inline-message" role="status"></span>
+        </div>
       </section>
 
       <footer><span>LUMEN FIELD · CONCEPT ESTIMATOR</span><span>Use for exploration, not specification.</span></footer>

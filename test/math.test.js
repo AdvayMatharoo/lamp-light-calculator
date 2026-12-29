@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateGrid, distributionExponent, illuminanceAtPoint, lampIlluminanceAtPoint, summarizeGrid, validateDesign } from "../math.js";
+import { calculateGrid, distributionExponent, illuminanceAtPoint, integrateReceivedLumens, lampIlluminanceAtPoint, summarizeGrid, validateDesign } from "../math.js";
 
 const baseDesign = {
   flux: 800,
@@ -49,4 +49,19 @@ test("grid summary reports surface area light and uniformity", () => {
   assert.ok(summary.uniformity >= 0 && summary.uniformity <= 1);
   const twoLamps = { ...baseDesign, lamps: [...baseDesign.lamps, { ...baseDesign.lamps[0] }] };
   assert.ok(Math.abs(summarizeGrid(twoLamps, calculateGrid(twoLamps, 10, 8)).lumensPerWatt - summary.lumensPerWatt) < 1e-10);
+});
+
+test("narrow beams integrate accurately over a 3 by 3 metre surface", () => {
+  for (const beamAngle of [1, 3, 5]) {
+    const design = {
+      ...baseDesign,
+      beamAngle,
+      surface: { width: 3, depth: 3 },
+      lamps: [{ ...baseDesign.lamps[0], height: 1 }],
+    };
+    const grid = calculateGrid(design);
+    const summary = summarizeGrid(design, grid);
+    assert.ok(summary.fluxPercent <= 100.5, `${beamAngle}° beam reports ${summary.fluxPercent}%`);
+    assert.ok(Math.abs(integrateReceivedLumens(design) - design.flux) <= design.flux * 0.005);
+  }
 });

@@ -10,12 +10,21 @@ let currentGrid = null;
 
 function createLamp(lamp = {}) {
   const index = lampList.children.length;
+  const existingX = [...lampList.querySelectorAll('input[data-lamp="x"]')].map((input) => Number(input.value));
+  const firstX = existingX[0] ?? 0;
+  const width = Number($("#surface-width").value) || 1;
+  let newX = lamp.x ?? 0;
+  if (lamp.x === undefined && index > 0) {
+    let step = 1;
+    while (existingX.some((x) => Math.abs(x - (firstX + (width * step) / 4)) < 1e-9)) step += 1;
+    newX = firstX + (width * step) / 4;
+  }
   const card = document.createElement("section");
   card.className = "lamp-card";
   card.innerHTML = `
     <div class="lamp-card-head"><span>Lamp ${index + 1}</span>${index ? '<button class="remove-lamp" type="button">Remove</button>' : ""}</div>
     <div class="field-grid">
-      ${lampField("X position", "x", lamp.x ?? 0)}
+      ${lampField("X position", "x", newX)}
       ${lampField("Y position", "y", lamp.y ?? 0)}
       ${lampField("Height", "height", lamp.height ?? 0.6)}
       ${lampField("Tilt", "tilt", lamp.tilt ?? 0)}
@@ -215,6 +224,19 @@ function refreshSavedDesigns() {
     designs.forEach((design) => select.add(new Option(design.name, design.id)));
     if (designs.some((design) => design.id === selected)) select.value = selected;
   });
+  updateDeleteTarget(designs);
+}
+
+function updateDeleteTarget(designs) {
+  try {
+    const savedDesigns = designs ?? getSavedDesigns();
+    const selected = savedDesigns.find((design) => design.id === $("#load-design").value);
+    $("#delete-target").textContent = selected
+      ? `Delete target: ${selected.name}`
+      : "Delete target: choose a design in “Load a design” above.";
+  } catch (error) {
+    $("#delete-target").textContent = `Delete target unavailable: ${error.message}`;
+  }
 }
 
 function renderComparison() {
@@ -312,6 +334,7 @@ $("#save-design").addEventListener("click", () => {
 });
 $("#compare-designs").addEventListener("click", renderComparison);
 $("#load-design").addEventListener("change", (event) => {
+  updateDeleteTarget();
   try {
     const saved = getSavedDesigns().find((design) => design.id === event.target.value);
     if (saved) loadDesign(saved.design);
@@ -320,13 +343,21 @@ $("#load-design").addEventListener("change", (event) => {
   }
 });
 $("#delete-design").addEventListener("click", () => {
-  const id = $("#load-design").value || $("#compare-a").value || $("#compare-b").value;
+  const id = $("#load-design").value;
   if (!id) {
-    $("#storage-message").textContent = "Choose a saved design to delete.";
+    $("#storage-message").textContent = "Choose a design in “Load a design” before deleting.";
     return;
   }
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(getSavedDesigns().filter((design) => design.id !== id)));
+    const designs = getSavedDesigns();
+    const selected = designs.find((design) => design.id === id);
+    if (!selected) {
+      refreshSavedDesigns();
+      $("#storage-message").textContent = "That saved design is no longer available.";
+      return;
+    }
+    if (!window.confirm(`Delete the saved design "${selected.name}"? This cannot be undone.`)) return;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(designs.filter((design) => design.id !== id)));
     refreshSavedDesigns();
     $("#comparison").replaceChildren();
     $("#storage-message").textContent = "Saved design deleted.";

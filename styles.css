@@ -89,6 +89,7 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid #8ea82a; ou
 .comparison-card canvas { display: block; width: 100%; aspect-ratio: 1.8; border: 1px solid var(--line); }
 .comparison-card p { margin: 8px 0 0; color: var(--muted); font-size: 11px; line-height: 1.7; }
 .saved-actions { display: flex; justify-content: space-between; align-items: center; }
+.delete-target { margin: 0 0 4px; color: var(--muted); font-size: 11px; }
 footer { display: flex; justify-content: space-between; gap: 10px; padding: 28px 2px 0; color: var(--muted); font: 9px ui-monospace, monospace; letter-spacing: .06em; }
 
 body[data-theme="dark"] { color-scheme: dark; --page: #172124; --surface: #202c30; --text: #edf1ee; --muted: #a1afb1; --line: #344347; --accent: #d4f352; --shadow: 0 9px 35px rgb(0 0 0 / 12%); }

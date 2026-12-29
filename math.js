@@ -89,14 +89,73 @@ export function calculateGrid(design, columns = 61, rows = 41) {
   return { columns, rows, cellWidth, cellDepth, cells };
 }
 
+export function integrateReceivedLumens(design, radialSamples = 128, azimuthSamples = 720) {
+  const errors = validateDesign(design);
+  if (errors.length) throw new RangeError(errors.join(" "));
+  if (!Number.isInteger(radialSamples) || radialSamples < 1
+    || !Number.isInteger(azimuthSamples) || azimuthSamples < 1) {
+    throw new RangeError("Integration sample counts must be positive integers.");
+  }
+
+  const { width, depth } = design.surface;
+  const minX = -width / 2;
+  const maxX = width / 2;
+  const minY = -depth / 2;
+  const maxY = depth / 2;
+  const exponent = distributionExponent(design.beamAngle);
+  const azimuthDirections = Array.from({ length: azimuthSamples }, (_, index) => {
+    const angle = (2 * Math.PI * (index + 0.5)) / azimuthSamples;
+    return [Math.cos(angle), Math.sin(angle)];
+  });
+  let reachedLumens = 0;
+
+  for (const lamp of design.lamps) {
+    const tilt = radians(lamp.tilt);
+    const direction = radians(lamp.direction);
+    const aim = {
+      x: Math.sin(tilt) * Math.cos(direction),
+      y: Math.sin(tilt) * Math.sin(direction),
+      z: -Math.cos(tilt),
+    };
+    const basisA = {
+      x: Math.cos(tilt) * Math.cos(direction),
+      y: Math.cos(tilt) * Math.sin(direction),
+      z: Math.sin(tilt),
+    };
+    const basisB = { x: -Math.sin(direction), y: Math.cos(direction), z: 0 };
+    let raysInside = 0;
+
+    for (let radial = 0; radial < radialSamples; radial += 1) {
+      const fluxQuantile = (radial + 0.5) / radialSamples;
+      const cosine = (1 - fluxQuantile) ** (1 / (exponent + 1));
+      const sine = Math.sqrt(1 - cosine * cosine);
+      for (const [cosAngle, sinAngle] of azimuthDirections) {
+        const rayX = aim.x * cosine + sine * (basisA.x * cosAngle + basisB.x * sinAngle);
+        const rayY = aim.y * cosine + sine * (basisA.y * cosAngle + basisB.y * sinAngle);
+        const rayZ = aim.z * cosine + sine * (basisA.z * cosAngle + basisB.z * sinAngle);
+        if (rayZ >= 0) continue;
+        const distanceToSurface = lamp.height / -rayZ;
+        const x = lamp.x + rayX * distanceToSurface;
+        const y = lamp.y + rayY * distanceToSurface;
+        if (x >= minX && x <= maxX && y >= minY && y <= maxY) raysInside += 1;
+      }
+    }
+
+    reachedLumens += design.flux * (design.transmission / 100)
+      * raysInside / (radialSamples * azimuthSamples);
+  }
+
+  return reachedLumens;
+}
+
 export function summarizeGrid(design, grid) {
   const values = grid.cells.map((cell) => cell.lux);
   const sum = values.reduce((total, value) => total + value, 0);
   const minimum = Math.min(...values);
   const maximum = Math.max(...values);
   const average = sum / values.length;
-  const reachedLumens = sum * grid.cellWidth * grid.cellDepth;
   const sourceLumens = design.flux * (design.transmission / 100) * design.lamps.length;
+  const reachedLumens = integrateReceivedLumens(design);
   return {
     center: illuminanceAtPoint(design, 0, 0),
     minimum,
