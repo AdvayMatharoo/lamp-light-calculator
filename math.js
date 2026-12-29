@@ -108,6 +108,49 @@ export function estimateMixedColorTemperature(design) {
   return emittedLumens > 0 ? weightedTemperature / emittedLumens : null;
 }
 
+export function estimateAnnualEnergyCost(design, pricePerKwh, hoursPerDay) {
+  const errors = validateDesign(design);
+  if (errors.length) throw new RangeError(errors.join(" "));
+  if (!Number.isFinite(pricePerKwh) || pricePerKwh < 0
+    || !Number.isFinite(hoursPerDay) || hoursPerDay < 0 || hoursPerDay > 24) {
+    throw new RangeError("Energy price must be 0 or greater and daily hours must be between 0 and 24.");
+  }
+  const powerWatts = design.lamps.reduce((total, lamp) => {
+    if (lamp.enabled === false) return total;
+    const specification = lampSpecification(design, lamp);
+    return total + specification.power * (specification.dimming / 100);
+  }, 0);
+  const annualEnergyKwh = (powerWatts / 1000) * hoursPerDay * 365;
+  return { powerWatts, annualEnergyKwh, annualCost: annualEnergyKwh * pricePerKwh };
+}
+
+export function suggestLampSpacing(design) {
+  const errors = validateDesign(design);
+  if (errors.length) throw new RangeError(errors.join(" "));
+  const diameters = design.lamps
+    .filter((lamp) => lamp.enabled !== false && lampSpecification(design, lamp).sourceType === "spotlight")
+    .map((lamp) => {
+      const specification = lampSpecification(design, lamp);
+      return 2 * lamp.height * Math.tan(radians(specification.beamAngle / 2));
+    });
+  return diameters.length ? diameters.reduce((sum, diameter) => sum + diameter, 0) / diameters.length : null;
+}
+
+export function suggestLampCount(design, targetLux) {
+  const errors = validateDesign(design);
+  if (errors.length) throw new RangeError(errors.join(" "));
+  if (!Number.isFinite(targetLux) || targetLux <= 0) {
+    throw new RangeError("Target illuminance must be greater than 0 lux.");
+  }
+  const activeLamps = design.lamps.filter((lamp) => lamp.enabled !== false);
+  if (!activeLamps.length) return { currentCount: 0, suggestedCount: 1, averageLux: 0 };
+  const sampleDesign = { ...design, lamps: activeLamps };
+  const grid = calculateGrid(sampleDesign, 25, 17);
+  const averageLux = grid.cells.reduce((sum, cell) => sum + cell.lux, 0) / grid.cells.length;
+  const suggestedCount = averageLux > 0 ? Math.max(activeLamps.length, Math.ceil(activeLamps.length * targetLux / averageLux)) : activeLamps.length;
+  return { currentCount: activeLamps.length, suggestedCount, averageLux };
+}
+
 export function distributionExponent(beamAngle) {
   if (!Number.isFinite(beamAngle) || beamAngle < 1 || beamAngle > 170) {
     throw new RangeError("Full beam angle must be between 1 and 170 degrees.");
@@ -397,6 +440,10 @@ export function suggestHeight(design, targetLux, { minHeight = 0.3, maxHeight = 
   if (!Number.isFinite(minHeight) || minHeight <= 0 || !Number.isFinite(maxHeight)
     || maxHeight < minHeight || !Number.isFinite(step) || step <= 0) {
     throw new RangeError("Height search range and step must be positive and ordered.");
+  }
+  if (design.room) {
+    maxHeight = Math.min(maxHeight, design.room.ceilingHeight - (design.surface.height ?? 0));
+    if (maxHeight < minHeight) throw new RangeError("The room ceiling is below the minimum suggested lamp height.");
   }
   const candidateCount = Math.floor((maxHeight - minHeight) / step) + 1;
   if (candidateCount > 200) throw new RangeError("Height search is limited to 200 candidates.");

@@ -1,5 +1,5 @@
 import {
-  calculateGrid, compareMeasurements, coverageStats, estimateMixedColorTemperature, illuminanceAtPoint, lampContributionsAtPoint, summarizeGrid, suggestHeight, validateDesign,
+  calculateGrid, compareMeasurements, coverageStats, estimateAnnualEnergyCost, estimateMixedColorTemperature, illuminanceAtPoint, lampContributionsAtPoint, summarizeGrid, suggestHeight, suggestLampCount, suggestLampSpacing, validateDesign,
 } from "./math.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -536,6 +536,8 @@ function update() {
   heatmapPoint = null;
   $("#apply-height").disabled = true;
   $("#suggestion-message").textContent = "";
+  $("#layout-suggestion").textContent = "";
+  $("#planning-estimate").textContent = "";
   $("#share-link").value = "";
   $("#copy-share-link").disabled = true;
   $("#share-message").textContent = "";
@@ -543,7 +545,11 @@ function update() {
   const errors = validateDesign(design);
   const targetLux = Number($("#target-lux").value);
   const validTarget = Number.isFinite(targetLux) && targetLux > 0;
+  const price = Number($("#energy-price").value);
+  const hours = Number($("#operating-hours").value);
   $("#suggest-height").disabled = !validTarget || errors.length > 0;
+  $("#suggest-spacing").disabled = errors.length > 0;
+  $("#suggest-count").disabled = !validTarget || errors.length > 0;
   $("#export-json").disabled = errors.length > 0;
   $("#create-share-link").disabled = errors.length > 0;
   $("#print-report-button").disabled = errors.length > 0;
@@ -557,6 +563,7 @@ function update() {
       $(`#metric-${metric}`).textContent = "—";
     });
     $("#metric-flux-percent").textContent = "of emitted flux";
+    $("#planning-estimate").textContent = "Energy estimate is unavailable until the design inputs are valid.";
     $("#legend-range").textContent = "";
     $("#target-summary").textContent = validTarget ? "Target coverage is unavailable until the design inputs are valid." : "Enter a target above 0 lux.";
     $("#point-readout").textContent = "Point illuminance is unavailable until the design inputs are valid.";
@@ -573,6 +580,16 @@ function update() {
   currentGrid = calculateGrid(design);
   const stats = summarizeGrid(design, currentGrid);
   const mixedTemperature = estimateMixedColorTemperature(design);
+  if (!$("#energy-price").value.trim() || !$("#operating-hours").value.trim()) {
+    $("#planning-estimate").textContent = "Enter your electricity price and expected daily hours to estimate yearly energy cost.";
+  } else {
+    try {
+      const energy = estimateAnnualEnergyCost(design, price, hours);
+      $("#planning-estimate").textContent = `${format(energy.annualEnergyKwh)} kWh/year · ${format(energy.annualCost, 2)} per year at the entered price and hours.`;
+    } catch (error) {
+      $("#planning-estimate").textContent = `Energy estimate unavailable: ${error.message}`;
+    }
+  }
   currentSummary = stats;
   $("#export-csv").disabled = false;
   $("#export-png").disabled = false;
@@ -749,7 +766,7 @@ function refreshSavedDesigns() {
     $("#storage-message").textContent = `Could not read saved designs: ${error.message}`;
     return;
   }
-  ["#compare-a", "#compare-b", "#load-design"].forEach((selector) => {
+  ["#compare-a", "#compare-b", "#compare-c", "#compare-d", "#load-design"].forEach((selector) => {
     const select = $(selector);
     const selected = select.value;
     select.replaceChildren(new Option("Choose a saved design", ""));
@@ -779,11 +796,15 @@ function renderComparison() {
     $("#storage-message").textContent = `Could not read saved designs: ${error.message}`;
     return;
   }
-  const selected = [$("#compare-a").value, $("#compare-b").value].map((id) => designs.find((design) => design.id === id));
+  const selectedIds = ["#compare-a", "#compare-b", "#compare-c", "#compare-d"]
+    .map((selector) => $(selector).value)
+    .filter(Boolean);
+  const uniqueIds = [...new Set(selectedIds)];
+  const selected = uniqueIds.map((id) => designs.find((design) => design.id === id));
   const container = $("#comparison");
   container.replaceChildren();
-  if (selected.some((design) => !design)) {
-    $("#storage-message").textContent = "Choose two saved designs to compare.";
+  if (selected.length < 2 || selected.some((design) => !design)) {
+    $("#storage-message").textContent = "Choose between two and four different saved designs to compare.";
     return;
   }
   const grids = selected.map((saved) => calculateGrid(saved.design, 40, 24));
@@ -872,8 +893,10 @@ $("#task-preset").addEventListener("change", (event) => {
   const presets = {
     room: { flux: 800, beamAngle: 120, power: 8, targetLux: 100 },
     reading: { flux: 800, beamAngle: 60, power: 8, targetLux: 300 },
+    drawing: { flux: 1000, beamAngle: 60, power: 10, targetLux: 500 },
     desk: { flux: 1000, beamAngle: 60, power: 10, targetLux: 500 },
     detail: { flux: 1500, beamAngle: 40, power: 14, targetLux: 750 },
+    ambient: { flux: 800, beamAngle: 120, power: 8, targetLux: 100 },
   };
   const preset = presets[event.target.value];
   if (!preset) return;
@@ -914,12 +937,32 @@ $("#surface-orientation").addEventListener("change", (event) => {
 $("#suggest-height").addEventListener("click", () => {
   try {
     const targetLux = Number($("#target-lux").value);
-    const result = suggestHeight(readDesign(), targetLux);
+    const design = readDesign();
+    const result = suggestHeight(design, targetLux);
     suggestedHeight = result.height;
-    $("#suggestion-message").textContent = `Searched 0.3–5 m in 0.1 m steps using a 25 × 17 area sample. Best estimated target coverage: ${format(result.coveragePercent)}%; ties prefer higher min/average uniformity (${format(result.uniformity, 2)}). Suggested common height: ${format(result.height)} m. This is an estimate, not a measured result.`;
+    const maximumHeight = Math.min(5, design.room.ceilingHeight - design.surface.height);
+    $("#suggestion-message").textContent = `Searched 0.3–${format(maximumHeight)} m in 0.1 m steps using a 25 × 17 area sample, limited by the room ceiling. Best estimated target coverage: ${format(result.coveragePercent)}%; ties prefer higher min/average uniformity (${format(result.uniformity, 2)}). Suggested common height: ${format(result.height)} m. This is an estimate, not a measured result.`;
     $("#apply-height").disabled = false;
   } catch (error) {
     $("#suggestion-message").textContent = `Could not suggest a height: ${error.message}`;
+  }
+});
+$("#suggest-spacing").addEventListener("click", () => {
+  try {
+    const spacing = suggestLampSpacing(readDesign());
+    $("#layout-suggestion").textContent = spacing === null
+      ? "No active spotlight is available for a beam-footprint estimate."
+      : `Average full-beam footprint diameter: ${format(spacing)} m. This is a geometric estimate, not a recommended fixture spacing.`;
+  } catch (error) {
+    $("#layout-suggestion").textContent = `Could not estimate spacing: ${error.message}`;
+  }
+});
+$("#suggest-count").addEventListener("click", () => {
+  try {
+    const result = suggestLampCount(readDesign(), Number($("#target-lux").value));
+    $("#layout-suggestion").textContent = `Coarse estimate: ${result.suggestedCount} lamp(s) to reach the target from current sampled average ${format(result.averageLux)} lx. Assumes approximately linear addition; it does not optimize placement.`;
+  } catch (error) {
+    $("#layout-suggestion").textContent = `Could not estimate lamp count: ${error.message}`;
   }
 });
 $("#apply-height").addEventListener("click", () => {

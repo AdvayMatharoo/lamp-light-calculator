@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateGrid, compareMeasurements, coverageStats, distributionExponent, estimateMixedColorTemperature, illuminanceAtPoint, integrateReceivedLumens, lampContributionsAtPoint, lampIlluminanceAtPoint, suggestHeight, summarizeGrid, validateDesign } from "../math.js";
+import { calculateGrid, compareMeasurements, coverageStats, distributionExponent, estimateAnnualEnergyCost, estimateMixedColorTemperature, illuminanceAtPoint, integrateReceivedLumens, lampContributionsAtPoint, lampIlluminanceAtPoint, suggestHeight, suggestLampCount, suggestLampSpacing, summarizeGrid, validateDesign } from "../math.js";
 
 const baseDesign = {
   flux: 800,
@@ -89,6 +89,30 @@ test("mixed colour temperature is approximate and weighted by enabled emitted lu
   assert.equal(estimateMixedColorTemperature(design), 4600);
   assert.equal(estimateMixedColorTemperature({ ...design, lamps: [{ ...design.lamps[0], enabled: false }, design.lamps[1]] }), 6500);
   assert.equal(estimateMixedColorTemperature({ ...design, lamps: design.lamps.map((lamp) => ({ ...lamp, enabled: false })) }), null);
+});
+
+test("annual energy cost uses active dimmed power and editable operating assumptions", () => {
+  const design = {
+    ...baseDesign,
+    lamps: [
+      { ...baseDesign.lamps[0], dimming: 50 },
+      { ...baseDesign.lamps[0], enabled: false },
+    ],
+  };
+  const result = estimateAnnualEnergyCost(design, 0.2, 8);
+  assert.equal(result.powerWatts, 4);
+  assert.ok(Math.abs(result.annualEnergyKwh - 11.68) < 1e-12);
+  assert.ok(Math.abs(result.annualCost - 2.336) < 1e-12);
+  assert.throws(() => estimateAnnualEnergyCost(design, -1, 8), /Energy price/);
+});
+
+test("lamp spacing and count suggestions are coarse geometry estimates", () => {
+  const spacing = suggestLampSpacing(baseDesign);
+  assert.ok(Math.abs(spacing - 2 * Math.tan(Math.PI / 3)) < 1e-12);
+  const count = suggestLampCount(baseDesign, 500);
+  assert.ok(count.suggestedCount >= count.currentCount);
+  assert.ok(count.averageLux > 0);
+  assert.equal(suggestLampSpacing({ ...baseDesign, lamps: [{ ...baseDesign.lamps[0], sourceType: "tube" }] }), null);
 });
 
 test("surface flux statistics never report more than emitted light", () => {

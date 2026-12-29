@@ -70,8 +70,10 @@
                   <option value="">Choose an editable example</option>
                   <option value="room">General room · 800 lm · 100 lx (typical example)</option>
                   <option value="reading">Reading · 800 lm · 300 lx (typical example)</option>
+                  <option value="drawing">Drawing · 1000 lm · 500 lx (editable example)</option>
                   <option value="desk">Desk task · 1000 lm · 500 lx (typical example)</option>
                   <option value="detail">Detailed task · 1500 lm · 750 lx (typical example)</option>
+                  <option value="ambient">Ambient · 800 lm · 100 lx (editable example)</option>
                 </select>
               </label>
               <p class="field-hint">Examples only, not fixture specifications or required standards. All values remain editable.</p>
@@ -79,6 +81,17 @@
               <button class="button button-outline suggestion-button" id="suggest-height" type="button">Suggest a height</button>
               <p id="suggestion-message" class="inline-message" role="status" aria-live="polite"></p>
               <button class="button button-dark" id="apply-height" type="button" disabled>Apply suggested height</button>
+            </fieldset>
+            <fieldset>
+              <legend>Planning estimates</legend>
+              <div class="field-grid">
+                <label>Electricity price <span>/ kWh</span><input id="energy-price" type="number" min="0" step="any" placeholder="Enter your rate"></label>
+                <label>Daily operating hours <span>h</span><input id="operating-hours" type="number" min="0" max="24" step="any" placeholder="0–24"></label>
+              </div>
+              <p id="planning-estimate" class="inline-message" role="status" aria-live="polite"></p>
+              <button class="button button-outline suggestion-button" id="suggest-spacing" type="button">Estimate beam footprint</button>
+              <button class="button button-outline suggestion-button" id="suggest-count" type="button">Suggest lamp count</button>
+              <p id="layout-suggestion" class="inline-message" role="status" aria-live="polite"></p>
             </fieldset>
             <fieldset>
               <div class="legend-row">              <legend>Lamp settings &amp; positions</legend><button class="text-button" id="add-lamp" type="button">＋ Add lamp</button></div>
@@ -152,11 +165,13 @@
       </div>
 
       <section class="panel saved-panel">
-        <div class="panel-heading"><div><p class="eyebrow">DESIGN LIBRARY</p><h2>Compare two designs</h2></div><span class="step">02 / 03</span></div>
-        <p class="section-copy">Saved concepts stay in this browser. Choose two to compare their surface performance side by side.</p>
+        <div class="panel-heading"><div><p class="eyebrow">DESIGN LIBRARY</p><h2>Compare designs</h2></div><span class="step">02 / 03</span></div>
+        <p class="section-copy">Saved concepts stay in this browser. Choose two to four to compare their surface performance side by side.</p>
         <div class="compare-controls">
           <label>Design A<select id="compare-a"><option value="">Choose a saved design</option></select></label>
           <label>Design B<select id="compare-b"><option value="">Choose a saved design</option></select></label>
+          <label>Design C<select id="compare-c"><option value="">Optional</option></select></label>
+          <label>Design D<select id="compare-d"><option value="">Optional</option></select></label>
           <button class="button button-dark" id="compare-designs" type="button">Compare</button>
           <label class="load-saved">Load a design<select id="load-design"><option value="">Choose a saved design</option></select></label>
         </div>
