@@ -35,13 +35,24 @@
             <div><p class="eyebrow">YOUR SETUP</p><h2>Design inputs</h2></div>
             <span class="step">01 / 03</span>
           </div>
+          <div class="setup-tools">
+            <label>Units<select id="unit-system"><option value="m">Metres</option><option value="cm">Centimetres</option></select></label>
+            <button class="button button-outline" id="undo-change" type="button" disabled>Undo</button>
+            <button class="button button-outline" id="redo-change" type="button" disabled>Redo</button>
+          </div>
+          <label class="beginner-toggle">Beginner mode <input id="beginner-mode" type="checkbox"></label>
+          <div id="beginner-guide" class="beginner-guide" hidden>
+            <p><b>1. Plan:</b> set the room and work surface.</p>
+            <p><b>2. Place:</b> switch on and position each lamp.</p>
+            <p><b>3. Inspect:</b> read the map, compare readings, and save or share.</p>
+          </div>
           <form id="design-form" novalidate>
             <fieldset>
               <legend>Room size</legend>
               <div class="field-grid">
-                <label>Room width <span>m</span><input id="room-width" type="number" min="0.1" step="any" value="4" required></label>
-                <label>Room length <span>m</span><input id="room-length" type="number" min="0.1" step="any" value="4" required></label>
-                <label>Ceiling height <span>m</span><input id="ceiling-height" type="number" min="0.2" step="any" value="3" required></label>
+                <label>Room width <span>m</span><input id="room-width" type="number" data-unit="m" data-min-m="0.1" min="0.1" step="any" value="4" required></label>
+                <label>Room length <span>m</span><input id="room-length" type="number" data-unit="m" data-min-m="0.1" min="0.1" step="any" value="4" required></label>
+                <label>Ceiling height <span>m</span><input id="ceiling-height" type="number" data-unit="m" data-min-m="0.2" min="0.2" step="any" value="3" required></label>
               </div>
             </fieldset>
             <fieldset>
@@ -55,11 +66,11 @@
                 <option value="wall-west">West wall</option>
               </select></label>
               <div class="field-grid">
-                <label>Width <span>m</span><input id="surface-width" type="number" min="0.1" step="0.1" value="1.2" required></label>
-                <label>Depth <span>m</span><input id="surface-depth" type="number" min="0.1" step="0.1" value="0.8" required></label>
-                <label>Centre X in room <span>m</span><input id="surface-x" type="number" step="any" value="0" required></label>
-                <label>Centre Y in room <span>m</span><input id="surface-y" type="number" step="any" value="0" required></label>
-                <label>Work surface height <span>m</span><input id="surface-height" type="number" min="0" step="any" value="0" required></label>
+                <label>Width <span>m</span><input id="surface-width" type="number" data-unit="m" data-min-m="0.1" min="0.1" step="0.1" value="1.2" required></label>
+                <label>Depth <span>m</span><input id="surface-depth" type="number" data-unit="m" data-min-m="0.1" min="0.1" step="0.1" value="0.8" required></label>
+                <label>Centre X in room <span>m</span><input id="surface-x" type="number" data-unit="m" step="any" value="0" required></label>
+                <label>Centre Y in room <span>m</span><input id="surface-y" type="number" data-unit="m" step="any" value="0" required></label>
+                <label>Work surface height <span>m</span><input id="surface-height" type="number" data-unit="m" step="any" value="0" required></label>
               </div>
               <p class="field-hint">Select a horizontal patch, the floor, or one of the four room walls. Walls use X/Y as along-wall and vertical offsets. Lamp positions stay inside the room; direct-only calculations have no shadows.</p>
             </fieldset>
@@ -100,6 +111,7 @@
             </fieldset>
           </form>
           <div class="save-controls">
+            <p id="autosave-message" class="inline-message" role="status" aria-live="polite">Current design autosaves in this browser.</p>
             <label for="design-name">Save this design</label>
             <div class="save-row"><input id="design-name" type="text" maxlength="50" placeholder="e.g. Desk study"><button class="button button-dark" id="save-design" type="button">Save</button></div>
             <p id="save-message" class="inline-message" role="status" aria-live="polite"></p>

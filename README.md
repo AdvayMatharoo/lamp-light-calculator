@@ -42,6 +42,7 @@ The GitHub Actions workflow runs the same command on every push and pull request
 - A sampled height suggestion, meter-reading comparisons, browser-local saved designs, share links, JSON, CSV, PNG and a printable report.
 - Editable examples for ambient light, reading, drawing and detail work; coarse footprint/count helpers; an annual energy-cost estimate from the entered rate and hours.
 - Side-by-side comparison of two to four saved designs.
+- Centimetre/metre inputs, a three-step beginner guide, undo/redo and browser-local autosave.
 
 ## Limitations
 

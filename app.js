@@ -17,12 +17,57 @@ let heatmapZoom = 1;
 let heatmapPan = { x: 0, y: 0 };
 let heatmapPanning = false;
 let heatmapPanStart = null;
+let lastCommittedDesign = null;
+const undoStack = [];
+const redoStack = [];
+let autosaveTimer = null;
+
+function unitScale() {
+  return $("#unit-system")?.value === "cm" ? 100 : 1;
+}
+
+function readMetres(input) {
+  return Number(input.value) / unitScale();
+}
+
+function writeMetres(input, value) {
+  input.value = value * unitScale();
+}
+
+function recordDesignChange() {
+  const next = readDesign();
+  if (lastCommittedDesign && JSON.stringify(next) !== JSON.stringify(lastCommittedDesign)) {
+    undoStack.push(lastCommittedDesign);
+    if (undoStack.length > 50) undoStack.shift();
+    redoStack.length = 0;
+  }
+  lastCommittedDesign = JSON.parse(JSON.stringify(next));
+  $("#undo-change").disabled = undoStack.length === 0;
+  $("#redo-change").disabled = redoStack.length === 0;
+}
+
+function refreshHistoryButtons() {
+  $("#undo-change").disabled = undoStack.length === 0;
+  $("#redo-change").disabled = redoStack.length === 0;
+}
+
+function scheduleAutosave() {
+  clearTimeout(autosaveTimer);
+  autosaveTimer = setTimeout(() => {
+    try {
+      localStorage.setItem("lumen-field-autosave-v1", JSON.stringify(currentDesign));
+      $("#autosave-message").textContent = "Current design autosaved in this browser.";
+    } catch (error) {
+      $("#autosave-message").textContent = `Could not autosave this design: ${error.message}`;
+    }
+  }, 300);
+}
 
 function createLamp(lamp = {}) {
   const index = lampList.children.length;
-  const existingX = [...lampList.querySelectorAll('input[data-lamp="x"]')].map((input) => Number(input.value));
+  const existingX = [...lampList.querySelectorAll('input[data-lamp="x"]')].map(readMetres);
   const firstX = existingX[0] ?? 0;
-  const width = Number($("#surface-width").value) || 1;
+  const width = readMetres($("#surface-width")) || 1;
   let newX = lamp.x ?? 0;
   if (lamp.x === undefined && index > 0) {
     let step = 1;
@@ -63,6 +108,7 @@ function createLamp(lamp = {}) {
   card.querySelector(".remove-lamp")?.addEventListener("click", () => {
     card.remove();
     updateLampLabels();
+    recordDesignChange();
     update();
   });
   card.querySelectorAll("input").forEach((input) => {
@@ -72,6 +118,7 @@ function createLamp(lamp = {}) {
       } else if (input.dataset.lamp === "dimming" && input.type === "number") {
         card.querySelector('input[type="range"][data-lamp="dimming"]').value = input.value;
       }
+      recordDesignChange();
       update();
     });
     input.addEventListener("change", update);
@@ -82,11 +129,14 @@ function createLamp(lamp = {}) {
 function lampField(label, key, value) {
   const units = {
     flux: "lm", beamAngle: "°", transmission: "%", power: "W",
-    dimming: "%", colorTemperature: "K", sourceLength: "m", sourceWidth: "m",
-    x: "m", y: "m", height: "m", tilt: "°", direction: "°",
+    dimming: "%", colorTemperature: "K", sourceLength: unitScale() === 100 ? "cm" : "m",
+    sourceWidth: unitScale() === 100 ? "cm" : "m",
+    x: unitScale() === 100 ? "cm" : "m", y: unitScale() === 100 ? "cm" : "m",
+    height: unitScale() === 100 ? "cm" : "m", tilt: "°", direction: "°",
   };
-  const constraints = key === "height" ? 'min="0.1"' : key === "tilt" ? 'min="0" max="89"' : "";
-  return `<label>${label}<span>${units[key]}</span><input type="number" data-lamp="${key}" value="${value}" step="any" ${constraints} required></label>`;
+  const meterField = ["x", "y", "height", "sourceLength", "sourceWidth"].includes(key);
+  const constraints = key === "height" ? `min="${0.1 * unitScale()}" data-min-m="0.1"` : key === "tilt" ? 'min="0" max="89"' : "";
+  return `<label>${label}<span>${units[key]}</span><input type="number" ${meterField ? 'data-unit="m"' : ""} data-lamp="${key}" value="${meterField ? value * unitScale() : value}" step="any" ${constraints} required></label>`;
 }
 
 function updateLampLabels() {
@@ -103,6 +153,7 @@ function updateLampLabels() {
       button.addEventListener("click", () => {
         card.remove();
         updateLampLabels();
+        recordDesignChange();
         update();
       });
       card.querySelector(".lamp-card-head").append(button);
@@ -122,9 +173,13 @@ lampList.addEventListener("click", (event) => {
     input.dataset.lamp,
     input.type === "checkbox" ? input.checked : (input.type === "number" || input.type === "range" ? Number(input.value) : input.value),
   ]));
+  ["x", "y", "height", "sourceLength", "sourceWidth"].forEach((key) => {
+    duplicate[key] = Number(duplicate[key]) / unitScale();
+  });
   duplicate.name = `${duplicate.name} copy`;
   createLamp(duplicate);
   updateLampLabels();
+  recordDesignChange();
   update();
 });
 
@@ -132,7 +187,9 @@ function readDesign() {
   const lamps = [...lampList.children].map((card) => Object.fromEntries(
     [...card.querySelectorAll("input[data-lamp]")].map((input) => [
       input.dataset.lamp,
-      input.type === "checkbox" ? input.checked : (input.type === "number" ? Number(input.value) : input.value),
+      input.type === "checkbox" ? input.checked
+        : (input.dataset.unit === "m" ? readMetres(input)
+          : (input.type === "number" ? Number(input.value) : input.value)),
     ]),
   ));
   const first = lamps[0] ?? {};
@@ -143,16 +200,16 @@ function readDesign() {
     power: first.power,
     targetLux: Number($("#target-lux").value),
     room: {
-      width: Number($("#room-width").value),
-      length: Number($("#room-length").value),
-      ceilingHeight: Number($("#ceiling-height").value),
+      width: readMetres($("#room-width")),
+      length: readMetres($("#room-length")),
+      ceilingHeight: readMetres($("#ceiling-height")),
     },
     surface: {
-      width: Number($("#surface-width").value),
-      depth: Number($("#surface-depth").value),
-      x: Number($("#surface-x").value),
-      y: Number($("#surface-y").value),
-      height: Number($("#surface-height").value),
+      width: readMetres($("#surface-width")),
+      depth: readMetres($("#surface-depth")),
+      x: readMetres($("#surface-x")),
+      y: readMetres($("#surface-y")),
+      height: readMetres($("#surface-height")),
       orientation: $("#surface-orientation").value,
     },
     lamps,
@@ -179,12 +236,12 @@ function roomForDesign(design) {
 }
 
 function keepLampsInsideRoom() {
-  const width = Number($("#room-width").value);
-  const length = Number($("#room-length").value);
-  const ceilingHeight = Number($("#ceiling-height").value);
-  const surfaceX = Number($("#surface-x").value);
-  const surfaceY = Number($("#surface-y").value);
-  const surfaceHeight = Number($("#surface-height").value);
+  const width = readMetres($("#room-width"));
+  const length = readMetres($("#room-length"));
+  const ceilingHeight = readMetres($("#ceiling-height"));
+  const surfaceX = readMetres($("#surface-x"));
+  const surfaceY = readMetres($("#surface-y"));
+  const surfaceHeight = readMetres($("#surface-height"));
   if (![width, length, ceilingHeight, surfaceX, surfaceY, surfaceHeight].every(Number.isFinite)
     || width <= 0 || length <= 0 || ceilingHeight <= surfaceHeight) return;
   lampList.querySelectorAll(".lamp-card").forEach((card) => {
@@ -192,13 +249,13 @@ function keepLampsInsideRoom() {
     const y = card.querySelector('[data-lamp="y"]');
     const height = card.querySelector('[data-lamp="height"]');
     if (Number.isFinite(Number(x.value))) {
-      x.value = Math.max(-width / 2 - surfaceX, Math.min(width / 2 - surfaceX, Number(x.value)));
+      writeMetres(x, Math.max(-width / 2 - surfaceX, Math.min(width / 2 - surfaceX, readMetres(x))));
     }
     if (Number.isFinite(Number(y.value))) {
-      y.value = Math.max(-length / 2 - surfaceY, Math.min(length / 2 - surfaceY, Number(y.value)));
+      writeMetres(y, Math.max(-length / 2 - surfaceY, Math.min(length / 2 - surfaceY, readMetres(y))));
     }
     if (Number.isFinite(Number(height.value))) {
-      height.value = Math.max(0.1, Math.min(ceilingHeight - surfaceHeight, Number(height.value)));
+      writeMetres(height, Math.max(0.1, Math.min(ceilingHeight - surfaceHeight, readMetres(height))));
     }
   });
 }
@@ -514,16 +571,16 @@ function moveLampFromPlan(event) {
   const point = roomPlanPoint(event);
   const lamp = lampList.children[draggedLampIndex];
   if (!lamp) return;
-  const surfaceX = Number($("#surface-x").value);
-  const surfaceY = Number($("#surface-y").value);
-  lamp.querySelector('[data-lamp="x"]').value = Math.max(
+  const surfaceX = readMetres($("#surface-x"));
+  const surfaceY = readMetres($("#surface-y"));
+  writeMetres(lamp.querySelector('[data-lamp="x"]'), Math.max(
     -currentDesign.room.width / 2 - surfaceX,
     Math.min(currentDesign.room.width / 2 - surfaceX, point.x - surfaceX),
-  );
-  lamp.querySelector('[data-lamp="y"]').value = Math.max(
+  ));
+  writeMetres(lamp.querySelector('[data-lamp="y"]'), Math.max(
     -currentDesign.room.length / 2 - surfaceY,
     Math.min(currentDesign.room.length / 2 - surfaceY, point.y - surfaceY),
-  );
+  ));
   update();
 }
 
@@ -577,6 +634,8 @@ function update() {
     return;
   }
   currentDesign = design;
+  if (!lastCommittedDesign) lastCommittedDesign = JSON.parse(JSON.stringify(design));
+  refreshHistoryButtons();
   currentGrid = calculateGrid(design);
   const stats = summarizeGrid(design, currentGrid);
   const mixedTemperature = estimateMixedColorTemperature(design);
@@ -626,6 +685,7 @@ function update() {
   $("#heatmap").setAttribute("aria-label", `Illuminance heat map: centre ${format(stats.center)} lux, minimum ${format(stats.minimum)} lux, maximum ${format(stats.maximum)} lux.`);
   $("#heatmap").setAttribute("aria-description", `${format(design.surface.width)} metres wide by ${format(design.surface.depth)} metres deep.`);
   renderMeasurements();
+  scheduleAutosave();
   showError();
 }
 
@@ -633,8 +693,8 @@ function createMeasurementRow() {
   const row = document.createElement("div");
   row.className = "measurement-row";
   row.innerHTML = `
-    <label>X position <span>m</span><input type="number" data-reading="x" step="any" value="0"></label>
-    <label>Y position <span>m</span><input type="number" data-reading="y" step="any" value="0"></label>
+    <label>X position <span>${unitScale() === 100 ? "cm" : "m"}</span><input type="number" data-reading="x" data-unit="m" step="any" value="0"></label>
+    <label>Y position <span>${unitScale() === 100 ? "cm" : "m"}</span><input type="number" data-reading="y" data-unit="m" step="any" value="0"></label>
     <label>Meter reading <span>lux</span><input type="number" data-reading="measuredLux" min="0" step="any" placeholder="Enter lux"></label>
     <button class="button button-outline remove-reading" type="button">Remove point</button>`;
   row.querySelector(".remove-reading").addEventListener("click", () => {
@@ -661,7 +721,9 @@ function renderMeasurements() {
       $("#measurement-message").textContent = `Complete X, Y, and meter lux for measurement ${index + 1}.`;
       return;
     }
-    readings.push({ x: Number(inputs.x), y: Number(inputs.y), measuredLux: Number(inputs.measuredLux) });
+    const xInput = row.querySelector('[data-reading="x"]');
+    const yInput = row.querySelector('[data-reading="y"]');
+    readings.push({ x: readMetres(xInput), y: readMetres(yInput), measuredLux: Number(inputs.measuredLux) });
   }
   try {
     compareMeasurements(currentDesign, readings).forEach((reading) => {
@@ -842,14 +904,14 @@ function download(filename, content, type) {
 function loadDesign(design) {
   $("#target-lux").value = Number.isFinite(design.targetLux) ? design.targetLux : 300;
   const room = roomForDesign(design);
-  $("#room-width").value = room.width;
-  $("#room-length").value = room.length;
-  $("#ceiling-height").value = room.ceilingHeight;
-  $("#surface-width").value = design.surface.width;
-  $("#surface-depth").value = design.surface.depth;
-  $("#surface-x").value = design.surface.x ?? 0;
-  $("#surface-y").value = design.surface.y ?? 0;
-  $("#surface-height").value = design.surface.height ?? 0;
+  writeMetres($("#room-width"), room.width);
+  writeMetres($("#room-length"), room.length);
+  writeMetres($("#ceiling-height"), room.ceilingHeight);
+  writeMetres($("#surface-width"), design.surface.width);
+  writeMetres($("#surface-depth"), design.surface.depth);
+  writeMetres($("#surface-x"), design.surface.x ?? 0);
+  writeMetres($("#surface-y"), design.surface.y ?? 0);
+  writeMetres($("#surface-height"), design.surface.height ?? 0);
   $("#surface-orientation").value = design.surface.orientation ?? "horizontal";
   lampList.replaceChildren();
   design.lamps.forEach((lamp) => createLamp({
@@ -887,6 +949,7 @@ form.addEventListener("submit", (event) => event.preventDefault());
 form.addEventListener("input", update);
 form.addEventListener("change", () => {
   keepLampsInsideRoom();
+  recordDesignChange();
   update();
 });
 $("#task-preset").addEventListener("change", (event) => {
@@ -906,31 +969,32 @@ $("#task-preset").addEventListener("change", (event) => {
     card.querySelector('[data-lamp="power"]').value = preset.power;
   });
   $("#target-lux").value = preset.targetLux;
+  recordDesignChange();
   update();
 });
 $("#surface-orientation").addEventListener("change", (event) => {
   const orientation = event.target.value;
-  const roomWidth = Number($("#room-width").value);
-  const roomLength = Number($("#room-length").value);
-  const ceilingHeight = Number($("#ceiling-height").value);
+  const roomWidth = readMetres($("#room-width"));
+  const roomLength = readMetres($("#room-length"));
+  const ceilingHeight = readMetres($("#ceiling-height"));
   if (orientation === "floor") {
-    $("#surface-width").value = roomWidth;
-    $("#surface-depth").value = roomLength;
-    $("#surface-x").value = 0;
-    $("#surface-y").value = 0;
-    $("#surface-height").value = 0;
+    writeMetres($("#surface-width"), roomWidth);
+    writeMetres($("#surface-depth"), roomLength);
+    writeMetres($("#surface-x"), 0);
+    writeMetres($("#surface-y"), 0);
+    writeMetres($("#surface-height"), 0);
   } else if (orientation === "wall-north" || orientation === "wall-south") {
-    $("#surface-width").value = roomWidth;
-    $("#surface-depth").value = ceilingHeight;
-    $("#surface-x").value = 0;
-    $("#surface-y").value = 0;
-    $("#surface-height").value = ceilingHeight / 2;
+    writeMetres($("#surface-width"), roomWidth);
+    writeMetres($("#surface-depth"), ceilingHeight);
+    writeMetres($("#surface-x"), 0);
+    writeMetres($("#surface-y"), 0);
+    writeMetres($("#surface-height"), ceilingHeight / 2);
   } else if (orientation === "wall-east" || orientation === "wall-west") {
-    $("#surface-width").value = roomLength;
-    $("#surface-depth").value = ceilingHeight;
-    $("#surface-x").value = 0;
-    $("#surface-y").value = 0;
-    $("#surface-height").value = ceilingHeight / 2;
+    writeMetres($("#surface-width"), roomLength);
+    writeMetres($("#surface-depth"), ceilingHeight);
+    writeMetres($("#surface-x"), 0);
+    writeMetres($("#surface-y"), 0);
+    writeMetres($("#surface-height"), ceilingHeight / 2);
   }
   update();
 });
@@ -968,7 +1032,8 @@ $("#suggest-count").addEventListener("click", () => {
 $("#apply-height").addEventListener("click", () => {
   if (!Number.isFinite(suggestedHeight)) return;
   const height = suggestedHeight;
-  lampList.querySelectorAll('input[data-lamp="height"]').forEach((input) => { input.value = height; });
+  lampList.querySelectorAll('input[data-lamp="height"]').forEach((input) => writeMetres(input, height));
+  recordDesignChange();
   update();
   $("#suggestion-message").textContent = `Applied ${format(height)} m to all lamps. Adjust any lamp height manually if needed.`;
 });
@@ -976,6 +1041,7 @@ $("#add-lamp").addEventListener("click", () => {
   if (lampList.children.length < 4) {
     createLamp();
     updateLampLabels();
+    recordDesignChange();
     update();
   }
 });
@@ -1128,6 +1194,36 @@ $("#map-reset").addEventListener("click", () => {
   $("#map-zoom").value = 1;
   redrawHeatmap();
 });
+$("#unit-system").addEventListener("change", (event) => {
+  const newScale = event.target.value === "cm" ? 100 : 1;
+  const oldScale = newScale === 100 ? 1 : 100;
+  document.querySelectorAll('input[data-unit="m"]').forEach((input) => {
+    input.value = Number(input.value) * newScale / oldScale;
+    if (input.dataset.minM) input.min = Number(input.dataset.minM) * newScale;
+    const unit = input.closest("label")?.querySelector("span");
+    if (unit) unit.textContent = event.target.value;
+  });
+  update();
+});
+$("#beginner-mode").addEventListener("change", (event) => {
+  $("#beginner-guide").hidden = !event.target.checked;
+});
+$("#undo-change").addEventListener("click", () => {
+  if (!undoStack.length) return;
+  redoStack.push(readDesign());
+  const previous = undoStack.pop();
+  loadDesign(previous);
+  lastCommittedDesign = JSON.parse(JSON.stringify(previous));
+  refreshHistoryButtons();
+});
+$("#redo-change").addEventListener("click", () => {
+  if (!redoStack.length) return;
+  undoStack.push(readDesign());
+  const next = redoStack.pop();
+  loadDesign(next);
+  lastCommittedDesign = JSON.parse(JSON.stringify(next));
+  refreshHistoryButtons();
+});
 $("#room-plan").addEventListener("pointerdown", (event) => {
   if (!currentDesign) return;
   const point = roomPlanPoint(event);
@@ -1200,4 +1296,20 @@ createLamp();
 updateLampLabels();
 refreshSavedDesigns();
 createMeasurementRow();
-if (!loadSharedDesign()) update();
+if (!loadSharedDesign()) {
+  try {
+    const saved = localStorage.getItem("lumen-field-autosave-v1");
+    if (saved) {
+      const design = JSON.parse(saved);
+      const errors = validateDesign(design);
+      if (errors.length) throw new Error(errors[0]);
+      loadDesign(design);
+      $("#autosave-message").textContent = "Restored the last autosaved design from this browser.";
+    } else {
+      update();
+    }
+  } catch (error) {
+    $("#storage-message").textContent = `Could not restore the autosaved design: ${error.message}`;
+    update();
+  }
+}
